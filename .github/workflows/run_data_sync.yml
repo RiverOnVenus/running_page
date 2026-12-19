@@ -35,12 +35,11 @@ concurrency:
 
 env:
   # please change to your own config.
-  RUN_TYPE: strava # support strava/nike/garmin/coros/garmin_cn/garmin_sync_cn_global/keep/only_gpx/only_fit/nike_to_strava/strava_to_garmin/tcx_to_garmin/strava_to_garmin_cn/garmin_to_strava/garmin_to_strava_cn/codoon/oppo, Please change the 'pass' it to your own
+  RUN_TYPE: strava_web # support strava_web/strava/nike/garmin/coros/garmin_cn/garmin_sync_cn_global/keep/only_gpx/only_fit/nike_to_strava/strava_to_garmin/tcx_to_garmin/strava_to_garmin_cn/garmin_to_strava/garmin_to_strava_cn/codoon/oppo, Please change the 'pass' it to your own
   ATHLETE: Mr. Error 追
   TITLE: Running
   MIN_GRID_DISTANCE: 5 # change min distance here
   TITLE_GRID: Over 5km Runs # also here
-
 
   # IGNORE_BEFORE_SAVING: True # if you want to ignore some data before saving, set this to True
   IGNORE_START_END_RANGE: 10 # Unit meter
@@ -53,7 +52,7 @@ env:
   BUILD_GH_PAGES: true # If you do not need GitHub Page please set it to `false`
   SAVE_TO_PARQENT: false # If you want to save the data to the repo, set it to `true`
   GENERATE_MONTH_OF_LIFE: false # If you want to generate the month of life, set it to `true`
-  BIRTHDAY_MONTH:  # If you want to generate the month of life, set it to your birthday month, format is YYYY-MM
+  BIRTHDAY_MONTH: # If you want to generate the month of life, set it to your birthday month, format is YYYY-MM
 
 jobs:
   sync:
@@ -168,8 +167,17 @@ jobs:
       # OAuth2 API, for when the API application is inactive. --days controls lookback.
       - name: Run sync Strava web script
         if: env.RUN_TYPE == 'strava_web'
+        env:
+          STRAVA_JWT: ${{ secrets.STRAVA_JWT }}
+          STRAVA_EMAIL: ${{ secrets.STRAVA_EMAIL }}
+          STRAVA_PASSWORD: ${{ secrets.STRAVA_PASSWORD }}
+          STRAVA_WEB_DAYS: ${{ vars.STRAVA_WEB_DAYS || '7' }}
         run: |
-          python run_page/strava_web_sync.py "${{ secrets.STRAVA_JWT }}" --days "${{ vars.STRAVA_WEB_DAYS || '7' }}"
+          if [ -n "$STRAVA_JWT" ]; then
+            python run_page/strava_web_sync.py "$STRAVA_JWT" --days "$STRAVA_WEB_DAYS"
+          else
+            python run_page/strava_web_sync.py --email "$STRAVA_EMAIL" --password "$STRAVA_PASSWORD" --days "$STRAVA_WEB_DAYS"
+          fi
 
       - name: Install Google Drive dependency
         if: env.RUN_TYPE == 'health_auto_export'
@@ -267,7 +275,7 @@ jobs:
         if: env.RUN_TYPE == 'tulipsport'
         run: |
           python run_page/tulipsport_sync.py ${{ secrets.TULIPSPORT_TOKEN }} --with-gpx
- 
+
       - name: Run sync Oppo heytap script, note currently this script is not worked
         if: env.RUN_TYPE == 'oppo'
         run: |
