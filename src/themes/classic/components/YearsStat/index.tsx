@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, type CSSProperties } from 'react';
 import YearStat from '../YearStat';
 import useActivities from '../../hooks/useActivities';
 import { INFO_MESSAGE } from '../../utils/const';
@@ -47,9 +47,9 @@ const YearsStat = ({
   );
 };
 
-const quoteStyle = {
-    fontWeight:"bold",
-    textAlign: "right"
+const quoteStyle: CSSProperties = {
+  fontWeight: 'bold',
+  textAlign: 'right',
 };
 
 export default YearsStat;
