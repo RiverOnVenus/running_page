@@ -1,0 +1,13 @@
+src/static/activities.json merge=ours
+run_page/data.db merge=ours
+imported.json merge=ours
+GPX_OUT/** merge=ours
+FIT_OUT/** merge=ours
+TCX_OUT/** merge=ours
+Workouts/** merge=ours
+assets/github.svg merge=ours
+assets/github_*.svg merge=ours
+assets/grid.svg merge=ours
+assets/year_*.svg merge=ours
+assets/year_summary_*.svg merge=ours
+assets/mol*.svg merge=ours
