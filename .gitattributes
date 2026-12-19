@@ -1,3 +1,4 @@
+config.yml merge=ours
 src/static/activities.json merge=ours
 run_page/data.db merge=ours
 imported.json merge=ours
