@@ -11,8 +11,7 @@ Endpoints used (both verified working with a JWT session cookie):
     GET /activities/{id}/streams              -> per-activity streams (latlng, heartrate, ...)
 
 Usage:
-    python run_page/strava_web_sync.py [jwt] [--days 60] [--only-run]
-    python run_page/strava_web_sync.py --email EMAIL --password PASSWORD [--days 60]
+    python run_page/strava_web_sync.py <jwt> [--days 60] [--only-run]
     # jwt = value of the strava_remember_token cookie (from the browser)
 """
 
@@ -162,13 +161,8 @@ def _fetch_streams(client, aid):
     return resp.json()
 
 
-def run_strava_web_sync(jwt=None, days=7, only_run=False, email=None, password=None):
-    if jwt:
-        client = WebClient(jwt=jwt)
-    elif email and password:
-        client = WebClient(email=email, password=password)
-    else:
-        raise ValueError("A Strava JWT or email and password are required")
+def run_strava_web_sync(jwt, days=7, only_run=False):
+    client = WebClient(jwt=jwt)
     print("Web login ok")
 
     session = init_db(SQL_FILE)
@@ -234,11 +228,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(
         description="Sync Strava activities via web endpoints (JWT session)."
     )
-    parser.add_argument(
-        "jwt", nargs="?", help="Strava strava_remember_token JWT cookie value"
-    )
-    parser.add_argument("--email", help="Strava account email")
-    parser.add_argument("--password", help="Strava account password")
+    parser.add_argument("jwt", help="Strava strava_remember_token JWT cookie value")
     parser.add_argument(
         "--days", type=int, default=7, help="number of days to look back (default: 7)"
     )
@@ -249,12 +239,4 @@ if __name__ == "__main__":
         help="only sync Run activities",
     )
     options = parser.parse_args()
-    if not options.jwt and not (options.email and options.password):
-        parser.error("provide a jwt or both --email and --password")
-    run_strava_web_sync(
-        jwt=options.jwt,
-        days=options.days,
-        only_run=options.only_run,
-        email=options.email,
-        password=options.password,
-    )
+    run_strava_web_sync(options.jwt, days=options.days, only_run=options.only_run)

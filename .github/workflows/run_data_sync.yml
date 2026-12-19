@@ -169,15 +169,13 @@ jobs:
         if: env.RUN_TYPE == 'strava_web'
         env:
           STRAVA_JWT: ${{ secrets.STRAVA_JWT }}
-          STRAVA_EMAIL: ${{ secrets.STRAVA_EMAIL }}
-          STRAVA_PASSWORD: ${{ secrets.STRAVA_PASSWORD }}
           STRAVA_WEB_DAYS: ${{ vars.STRAVA_WEB_DAYS || '7' }}
         run: |
-          if [ -n "$STRAVA_JWT" ]; then
-            python run_page/strava_web_sync.py "$STRAVA_JWT" --days "$STRAVA_WEB_DAYS"
-          else
-            python run_page/strava_web_sync.py --email "$STRAVA_EMAIL" --password "$STRAVA_PASSWORD" --days "$STRAVA_WEB_DAYS"
+          if [ -z "$STRAVA_JWT" ]; then
+            echo "STRAVA_JWT secret is required for Strava web sync" >&2
+            exit 1
           fi
+          python run_page/strava_web_sync.py "$STRAVA_JWT" --days "$STRAVA_WEB_DAYS"
 
       - name: Install Google Drive dependency
         if: env.RUN_TYPE == 'health_auto_export'
