@@ -151,9 +151,8 @@ class Generator:
             has_floors = (
                 activity.floors_climbed is not None and activity.floors_climbed > 0
             )
-            qualifies_for_streak = (
-                activity.type not in NON_DISTANCE_ACTIVITY_TYPES
-                or (activity.type == "floor_climbing" and has_floors)
+            qualifies_for_streak = activity.type not in NON_DISTANCE_ACTIVITY_TYPES or (
+                activity.type == "floor_climbing" and has_floors
             )
             if not qualifies_for_streak:
                 activity.streak = 0  # type: ignore
