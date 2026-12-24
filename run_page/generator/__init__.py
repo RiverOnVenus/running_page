@@ -148,21 +148,24 @@ class Generator:
         streak = 0
         last_date = None
         for activity in activities:
-            # Determine running streak.
-            date = datetime.datetime.strptime(
-                activity.start_date_local, "%Y-%m-%d %H:%M:%S"  # type: ignore
-            ).date()
-            if last_date is None:
-                streak = 1
-            elif date == last_date:
-                pass
-            elif date == last_date + datetime.timedelta(days=1):
-                streak += 1
+            # Consecutive-day streak only advances on distance activities.
+            if activity.type in NON_DISTANCE_ACTIVITY_TYPES:
+                activity.streak = 0  # type: ignore
             else:
-                assert date > last_date
-                streak = 1
-            activity.streak = streak  # type: ignore
-            last_date = date
+                date = datetime.datetime.strptime(
+                    activity.start_date_local, "%Y-%m-%d %H:%M:%S"  # type: ignore
+                ).date()
+                if last_date is None:
+                    streak = 1
+                elif date == last_date:
+                    pass
+                elif date == last_date + datetime.timedelta(days=1):
+                    streak += 1
+                else:
+                    assert date > last_date
+                    streak = 1
+                activity.streak = streak  # type: ignore
+                last_date = date
             exported_activity = activity.to_dict()
             if activity.run_id in hae_policies:
                 if hae_policies[activity.run_id] != current_policy:

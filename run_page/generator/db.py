@@ -75,7 +75,7 @@ class Activity(Base):
             else:
                 out[key] = attr
 
-        if self.streak:
+        if self.streak is not None:
             out["streak"] = self.streak
 
         return out

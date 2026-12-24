@@ -20,6 +20,7 @@ import {
   daysInMonth,
   getActivityIndex,
   getActivityMovingSeconds,
+  isDistanceActivity,
   isLeapYear,
   parseDay,
   parseMonth,
@@ -214,6 +215,7 @@ function buildYearGrid(
 
   let totalDist = 0;
   let totalTime = 0;
+  let totalCount = 0;
   let runDistance = 0;
   let runTime = 0;
 
@@ -227,6 +229,8 @@ function buildYearGrid(
 
   for (let i = 0; i < yearActivities.length; i++) {
     const a = yearActivities[i];
+    if (!isDistanceActivity(a)) continue;
+    totalCount++;
     const secs = getActivityMovingSeconds(a);
     const dist = a.distance;
     totalDist += dist;
@@ -339,7 +343,7 @@ function buildYearGrid(
     presentTypes,
     dayLookup,
     stats: {
-      count: yearActivities.length,
+      count: totalCount,
       distance: totalDist,
       time: totalTime,
       pace: avgPace,

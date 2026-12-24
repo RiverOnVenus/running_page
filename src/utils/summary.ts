@@ -4,6 +4,7 @@ import {
   daysInMonth,
   getActivityMovingSeconds,
   getIsoWeekKey,
+  isDistanceActivity,
   parseDay,
   parseMonth,
   parseYear,
@@ -25,6 +26,8 @@ export function summarize(activities: Activity[]) {
   const n = activities.length;
   let distance = 0;
   let seconds = 0;
+  let distanceSeconds = 0;
+  let distanceCount = 0;
   let maxDistance = 0;
   let maxSpeed = 0;
   let elevation = 0;
@@ -35,10 +38,15 @@ export function summarize(activities: Activity[]) {
     const a = activities[i];
     const dist = a.distance;
     const time = getActivityMovingSeconds(a);
+    const hasDistance = isDistanceActivity(a);
     distance += dist;
     seconds += time;
+    if (hasDistance) {
+      distanceCount++;
+      distanceSeconds += time;
+    }
     if (dist > maxDistance) maxDistance = dist;
-    if (time > 0) {
+    if (hasDistance && time > 0) {
       const sp = dist / time;
       if (sp > maxSpeed) maxSpeed = sp;
     }
@@ -53,7 +61,8 @@ export function summarize(activities: Activity[]) {
     distance,
     seconds,
     count: n,
-    speed: seconds > 0 ? distance / seconds : 0,
+    distanceCount,
+    speed: distanceSeconds > 0 ? distance / distanceSeconds : 0,
     maxDistance,
     maxSpeed,
     elevation,

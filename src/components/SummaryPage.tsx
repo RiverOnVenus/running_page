@@ -79,7 +79,7 @@ const SummaryCard = memo(function SummaryCard({
     ],
     [
       zh ? '平均距离' : 'Average distance',
-      `${number(stats.distance / stats.count / 1000)} km`,
+      `${number(stats.distanceCount > 0 ? stats.distance / stats.distanceCount / 1000 : 0)} km`,
     ],
     [zh ? '累计爬升' : 'Elevation gain', `${number(stats.elevation)} m`],
   ];

@@ -93,6 +93,7 @@ const TRACK_COLORS = {
     RunLong: '#ef4444',
     Walk: '#22c55e',
     Workout: '#4dd2ff',
+    floor_climbing: '#c084fc',
     Other: '#4dd2ff',
   },
   light: {
@@ -100,6 +101,7 @@ const TRACK_COLORS = {
     RunLong: '#0c4a6e',
     Walk: '#4d8a6d',
     Workout: '#64748b',
+    floor_climbing: '#7c3aed',
     Other: '#64748b',
   },
 } as const;
@@ -134,7 +136,6 @@ export function TracksPage({
   const isDark = dark !== false;
   const { ready: polylinesReady, error: routeError } = useActivityPolylines();
   const trackColors = getTrackColors(isDark);
-  const actIndex = getActivityIndex(activities);
   const allYears = useMemo(() => getAvailableYears(activities), [activities]);
   const [selectedYear, setSelectedYear] = useState<number | null>(null);
   const [sportFilter, setSportFilter] = useState<SportType | null>(null);
@@ -157,15 +158,18 @@ export function TracksPage({
     yearPage * MAX_YEARS + MAX_YEARS
   );
 
-  const hasSport = (t: SportType) => actIndex.availableTypes.has(t);
+  const yearScopedActivities = useMemo(
+    () => filterActivities(activities, 'all', selectedYear),
+    [activities, selectedYear]
+  );
+  const availableTypes = useMemo(
+    () => getActivityIndex(yearScopedActivities).availableTypes,
+    [yearScopedActivities]
+  );
+  const hasSport = (t: SportType) => availableTypes.has(t);
 
   const base = useMemo(
-    () =>
-      filterActivities(
-        activities,
-        (sportFilter ?? 'all') as 'all' | 'Run',
-        selectedYear
-      ),
+    () => filterActivities(activities, sportFilter ?? 'all', selectedYear),
     [activities, selectedYear, sportFilter]
   );
 
@@ -179,16 +183,22 @@ export function TracksPage({
     return out;
   }, [base, polylinesReady]);
 
-  const { totalDist, totalTime, avgPace } = useMemo(() => {
+  const { totalDist, totalTime, avgPace, avgHeartrate } = useMemo(() => {
     let totalDist = 0;
     let totalTime = 0;
     let paceDist = 0;
     let paceTime = 0;
+    let hrSum = 0;
+    let hrCount = 0;
     for (let i = 0; i < base.length; i++) {
       const activity = base[i];
       const secs = getActivityMovingSeconds(activity);
       totalDist += activity.distance;
       totalTime += secs;
+      if (activity.average_heartrate && activity.average_heartrate > 0) {
+        hrSum += activity.average_heartrate;
+        hrCount++;
+      }
       if (sportFilter === null ? activity.type === 'Run' : true) {
         if (activity.distance > 0 && secs > 0) {
           paceDist += activity.distance;
@@ -200,6 +210,7 @@ export function TracksPage({
       totalDist,
       totalTime,
       avgPace: paceTime > 0 ? paceDist / paceTime : 0,
+      avgHeartrate: hrCount > 0 ? hrSum / hrCount : 0,
     };
   }, [base, sportFilter]);
 
@@ -274,7 +285,28 @@ export function TracksPage({
       value: 'Workout',
       color: trackColors.Workout,
     },
+    {
+      label: locale === 'zh' ? '爬楼' : 'Stair Climb',
+      value: 'floor_climbing',
+      color: trackColors.floor_climbing,
+    },
   ];
+
+  const selectYear = (yr: number | null) => {
+    setExportUrl('');
+    setExportMessage('');
+    setSelectedYear(yr);
+    setSelectedActivity(null);
+    onSelectActivity?.(null);
+    if (
+      sportFilter !== null &&
+      !getActivityIndex(
+        filterActivities(activities, 'all', yr)
+      ).availableTypes.has(sportFilter)
+    ) {
+      setSportFilter(null);
+    }
+  };
 
   const changeYearPage = (nextPage: number) => {
     const clamped = Math.max(0, Math.min(totalYearPages - 1, nextPage));
@@ -286,9 +318,7 @@ export function TracksPage({
     setExportUrl('');
     setExportMessage('');
     if (selectedYear !== null && !nextVisible.includes(selectedYear)) {
-      setSelectedYear(null);
-      setSelectedActivity(null);
-      onSelectActivity?.(null);
+      selectYear(null);
     }
   };
 
@@ -367,6 +397,19 @@ export function TracksPage({
                   </p>
                   <p className="font-mono text-lg font-bold">
                     {formatPace(avgPace)}
+                  </p>
+                </div>
+              )}
+              {avgHeartrate > 0 && (
+                <div>
+                  <p className="text-[10px] tracking-wider text-[var(--color-muted)] uppercase">
+                    {locale === 'zh' ? '均心率' : 'Avg HR'}
+                  </p>
+                  <p className="font-mono text-lg font-bold">
+                    {Math.round(avgHeartrate)}{' '}
+                    <span className="text-sm font-normal text-[var(--color-muted)]">
+                      bpm
+                    </span>
                   </p>
                 </div>
               )}
@@ -511,13 +554,7 @@ export function TracksPage({
               <button
                 type="button"
                 aria-pressed={selectedYear === null}
-                onClick={() => {
-                  setExportUrl('');
-                  setExportMessage('');
-                  setSelectedYear(null);
-                  setSelectedActivity(null);
-                  onSelectActivity?.(null);
-                }}
+                onClick={() => selectYear(null)}
                 className={`rounded-full px-3 py-1 text-xs font-medium ${selectedYear === null ? 'bg-[var(--color-accent)] text-[var(--color-on-accent)]' : 'text-[var(--color-muted)] hover:text-[var(--color-text)]'}`}
               >
                 {locale === 'zh' ? '全部' : 'All'}
@@ -527,13 +564,7 @@ export function TracksPage({
                   type="button"
                   key={yr}
                   aria-pressed={selectedYear === yr}
-                  onClick={() => {
-                    setExportUrl('');
-                    setExportMessage('');
-                    setSelectedYear(yr);
-                    setSelectedActivity(null);
-                    onSelectActivity?.(null);
-                  }}
+                  onClick={() => selectYear(yr)}
                   className={`rounded-full px-3 py-1 text-xs font-medium ${selectedYear === yr ? 'bg-[var(--color-accent)] text-[var(--color-on-accent)]' : 'text-[var(--color-muted)] hover:text-[var(--color-text)]'}`}
                 >
                   {yr}
@@ -686,7 +717,13 @@ export function TracksPage({
               </div>
             ) : clusteredTracks.length === 0 ? (
               <p className="py-8 text-center text-sm text-[var(--color-muted)]">
-                {locale === 'zh' ? '暂无轨迹数据' : 'No tracks found'}
+                {base.length > 0
+                  ? locale === 'zh'
+                    ? '当前筛选的活动没有轨迹数据'
+                    : 'No track data for the selected activities'
+                  : locale === 'zh'
+                    ? '暂无轨迹数据'
+                    : 'No tracks found'}
               </p>
             ) : (
               <div className="flex flex-wrap gap-1">

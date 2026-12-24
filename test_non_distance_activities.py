@@ -64,6 +64,47 @@ def test_sync_floor_climbing_gpx_without_distance(generator, monkeypatch, tmp_pa
     assert timedelta(seconds=45) < _parse_moving_time(activity["moving_time"])
 
 
+def test_streak_excludes_non_distance_activities(generator, tmp_path):
+    app = generator.Generator(tmp_path / "activities.db")
+    try:
+        rows = [
+            (1, "Run", "2026-03-23 10:00:00"),
+            (2, "floor_climbing", "2026-03-24 10:00:00"),
+            (3, "Run", "2026-03-25 10:00:00"),
+        ]
+        for run_id, activity_type, date in rows:
+            is_run = activity_type == "Run"
+            seconds = 1500 if is_run else 45
+            app.session.add(
+                generator.Activity(
+                    run_id=run_id,
+                    name=activity_type,
+                    distance=5000 if is_run else 0,
+                    moving_time=timedelta(seconds=seconds),
+                    elapsed_time=timedelta(seconds=seconds),
+                    type=activity_type,
+                    subtype="",
+                    start_date=date,
+                    start_date_local=date,
+                    location_country="",
+                    summary_polyline="",
+                    average_heartrate=120,
+                    average_speed=3.0 if is_run else 0.0,
+                    elevation_gain=0.0,
+                )
+            )
+        app.session.commit()
+        activities = app.load()
+    finally:
+        app.session.close()
+        app.session.bind.dispose()
+
+    by_id = {activity["run_id"]: activity for activity in activities}
+    assert by_id[1]["streak"] == 1
+    assert by_id[2]["streak"] == 0
+    assert by_id[3]["streak"] == 1
+
+
 def _parse_moving_time(value):
     hours, minutes, seconds = value.split(":")
     return timedelta(hours=int(hours), minutes=int(minutes), seconds=float(seconds))

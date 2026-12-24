@@ -206,8 +206,17 @@ export const ProfileCard = memo(function ProfileCard({
             {locale === 'zh' ? '最近活动' : 'Latest Activity'}
           </p>
           <p className="text-sm font-medium">
-            {latest.type === 'Run' ? '🏃 ' : '🚴 '}
-            {latest.name || (latest.type === 'Run' ? 'Run' : 'Ride')}
+            {latest.type === 'Run'
+              ? '🏃 '
+              : latest.type === 'floor_climbing'
+                ? '🧗 '
+                : '🚴 '}
+            {latest.name ||
+              (latest.type === 'Run'
+                ? 'Run'
+                : latest.type === 'floor_climbing'
+                  ? 'Stair Climb'
+                  : 'Ride')}
             <span className="font-normal text-[var(--color-muted)]">
               {' '}
               · {formatDistance(latest.distance)} km ·{' '}

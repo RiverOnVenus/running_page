@@ -21,6 +21,7 @@ import {
   civilToEpochDay,
   daysInMonth,
   getIsoWeekKey,
+  isDistanceActivity,
   parseDay,
   parseMonth,
   parseMovingTime,
@@ -114,6 +115,8 @@ const yearSummarySvgs = Object.fromEntries(
 interface ActivitySummary {
   totalDistance: number;
   totalTime: number;
+  distanceTime: number;
+  distanceCount: number;
   totalElevationGain: number;
   count: number;
   dailyDistances: number[];
@@ -130,6 +133,7 @@ interface DisplaySummary {
   averageSpeed: number;
   totalTime: number;
   count: number;
+  distanceCount: number;
   maxDistance: number;
   maxSpeed: number;
   location: string;
@@ -275,6 +279,8 @@ const matchesSportType = (activity: Activity, sportTypeArg: string) => {
 const createEmptyActivitySummary = (): ActivitySummary => ({
   totalDistance: 0,
   totalTime: 0,
+  distanceTime: 0,
+  distanceCount: 0,
   totalElevationGain: 0,
   count: 0,
   dailyDistances: [],
@@ -343,10 +349,16 @@ const groupActivitiesByInterval = (
 
     const distance = activity.distance / M_TO_DIST;
     const timeInSeconds = convertTimeToSeconds(activity.moving_time);
-    const speed = timeInSeconds > 0 ? distance / (timeInSeconds / 3600) : 0;
+    const hasDistance = isDistanceActivity(activity);
+    const speed =
+      hasDistance && timeInSeconds > 0 ? distance / (timeInSeconds / 3600) : 0;
 
     bucket.totalDistance += distance;
     bucket.totalTime += timeInSeconds;
+    if (hasDistance) {
+      bucket.distanceTime += timeInSeconds;
+      bucket.distanceCount += 1;
+    }
 
     if (SHOW_ELEVATION_GAIN && activity.elevation_gain) {
       bucket.totalElevationGain += activity.elevation_gain;
@@ -411,11 +423,12 @@ const getPeriodSummaries = (
 
 const toDisplaySummary = (summary: ActivitySummary): DisplaySummary => ({
   totalDistance: summary.totalDistance,
-  averageSpeed: summary.totalTime
-    ? summary.totalDistance / (summary.totalTime / 3600)
+  averageSpeed: summary.distanceTime
+    ? summary.totalDistance / (summary.distanceTime / 3600)
     : 0,
   totalTime: summary.totalTime,
   count: summary.count,
+  distanceCount: summary.distanceCount,
   maxDistance: summary.maxDistance,
   maxSpeed: summary.maxSpeed,
   location: summary.location,
@@ -732,7 +745,10 @@ const ActivityCardInner: React.FC<ActivityCardProps> = ({
                 </p>
                 <p>
                   <strong>{ACTIVITY_TOTAL.AVERAGE_DISTANCE_TITLE}:</strong>{' '}
-                  {(summary.totalDistance / summary.count).toFixed(2)}{' '}
+                  {(summary.distanceCount > 0
+                    ? summary.totalDistance / summary.distanceCount
+                    : 0
+                  ).toFixed(2)}{' '}
                   {DIST_UNIT}
                 </p>
               </>
@@ -783,6 +799,7 @@ const activityCardAreEqual = (
     s1.averageSpeed !== s2.averageSpeed ||
     s1.totalTime !== s2.totalTime ||
     s1.count !== s2.count ||
+    s1.distanceCount !== s2.distanceCount ||
     s1.maxDistance !== s2.maxDistance ||
     s1.maxSpeed !== s2.maxSpeed ||
     s1.location !== s2.location ||

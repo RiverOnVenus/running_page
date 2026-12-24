@@ -39,7 +39,14 @@ SPORT_TYPE_ALIASES: dict[str, str] = {
     "Workout": "Workout",
     "Ski": "Ski",
     "skiing": "Ski",
+    "floor_climbing": "Stair Climb",
 }
+
+NON_DISTANCE_ACTIVITY_TYPES = {"floor_climbing"}
+
+
+def is_distance_activity(activity: Activity) -> bool:
+    return activity.distance > 0 and activity.type not in NON_DISTANCE_ACTIVITY_TYPES
 
 
 # ── activity dataclass ─────────────────────────────────────
@@ -111,7 +118,7 @@ class Activity:
     def formatted_time(self) -> str:
         parts = self.moving_time.split(":")
         if len(parts) == 3:
-            h, m, s = int(parts[0]), int(parts[1]), int(parts[2])
+            h, m, s = int(parts[0]), int(parts[1]), int(float(parts[2]))
             if h > 0:
                 return f"{h}h{m}m"
             return f"{m}m{s}s"
@@ -121,13 +128,13 @@ class Activity:
     def moving_seconds(self) -> int:
         parts = self.moving_time.split(":")
         if len(parts) == 3:
-            return int(parts[0]) * 3600 + int(parts[1]) * 60 + int(parts[2])
+            return int(parts[0]) * 3600 + int(parts[1]) * 60 + int(float(parts[2]))
         if "days" in self.moving_time or "day" in self.moving_time:
             # "X days, HH:MM:SS"
             try:
                 day_part, time_part = self.moving_time.split(", ")
                 days = int(day_part.split()[0])
-                h, m, s = [int(x) for x in time_part.split(":")]
+                h, m, s = [int(float(x)) for x in time_part.split(":")]
                 return days * 86400 + h * 3600 + m * 60 + s
             except (ValueError, IndexError):
                 pass
@@ -266,6 +273,7 @@ class YearStats:
     count: int = 0
     total_distance: float = 0.0  # km
     total_time_sec: float = 0.0
+    distance_time_sec: float = 0.0
     total_elevation: float = 0.0
     heart_rate_sum: float = 0.0
     heart_rate_count: int = 0
@@ -276,9 +284,9 @@ class YearStats:
 
     @property
     def avg_pace(self) -> str | None:
-        if self.total_distance <= 0 or self.total_time_sec <= 0:
+        if self.total_distance <= 0 or self.distance_time_sec <= 0:
             return None
-        pace_sec = self.total_time_sec / self.total_distance
+        pace_sec = self.distance_time_sec / self.total_distance
         return f"{int(pace_sec // 60)}:{int(pace_sec % 60):02d}"
 
     @property
@@ -289,9 +297,9 @@ class YearStats:
 
     @property
     def avg_speed_kmh(self) -> float | None:
-        if self.total_time_sec <= 0:
+        if self.distance_time_sec <= 0:
             return None
-        return self.total_distance / (self.total_time_sec / 3600)
+        return self.total_distance / (self.distance_time_sec / 3600)
 
 
 @dataclass
@@ -324,6 +332,7 @@ class AggregatedData:
     # overall
     total_distance: float  # km
     total_time_sec: float
+    distance_time_sec: float
     total_elevation: float
     total_count: int
     total_heart_rate_sum: float
@@ -341,9 +350,9 @@ class AggregatedData:
 
     @property
     def overall_avg_pace(self) -> str | None:
-        if self.total_distance <= 0 or self.total_time_sec <= 0:
+        if self.total_distance <= 0 or self.distance_time_sec <= 0:
             return None
-        pace_sec = self.total_time_sec / self.total_distance
+        pace_sec = self.distance_time_sec / self.total_distance
         return f"{int(pace_sec // 60)}:{int(pace_sec % 60):02d}"
 
     @property
@@ -389,6 +398,7 @@ def aggregate_activities(activities: list[Activity]) -> AggregatedData:
 
     total_dist = 0.0
     total_time = 0.0
+    distance_time = 0.0
     total_elev = 0.0
     total_hr_sum = 0.0
     total_hr_cnt = 0
@@ -411,6 +421,9 @@ def aggregate_activities(activities: list[Activity]) -> AggregatedData:
         ys.count += 1
         ys.total_distance += d_km
         ys.total_time_sec += secs
+        if is_distance_activity(a):
+            ys.distance_time_sec += secs
+            distance_time += secs
         if a.elevation_gain:
             ys.total_elevation += a.elevation_gain
         if a.average_heartrate:
@@ -478,6 +491,7 @@ def aggregate_activities(activities: list[Activity]) -> AggregatedData:
         periods=dict(sorted(periods.items(), key=lambda x: -x[1])),
         total_distance=total_dist,
         total_time_sec=total_time,
+        distance_time_sec=distance_time,
         total_elevation=total_elev,
         total_count=len(activities),
         total_heart_rate_sum=total_hr_sum,
@@ -518,7 +532,7 @@ def build_contribution_grid(activities: list[Activity], year: str) -> Contributi
     """Build a contribution grid for the given year."""
     daily: dict[str, float] = defaultdict(float)
     for a in activities:
-        if a.year == year:
+        if a.year == year and is_distance_activity(a):
             daily[a.date_local] += a.distance_km
 
     if not daily:

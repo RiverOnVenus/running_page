@@ -5,6 +5,7 @@ import {
   civilToEpochDay,
   dayOfYear as getDayOfYear,
   getActivityIndex,
+  isDistanceActivity,
   simpleWeekKeyFromYMD,
 } from '../core/activityIndex';
 import { useLocale } from '../hooks/useLocale';
@@ -94,7 +95,7 @@ export const StatsCards = memo(function StatsCards({
       }
       const ed = actIdx.epochDays[i];
       const rel = ed - weekStartEpochDay;
-      if (rel >= 0 && rel < 7) {
+      if (rel >= 0 && rel < 7 && isDistanceActivity(a)) {
         visualWeekBuckets[rel].push(a);
       }
     }

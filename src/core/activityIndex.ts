@@ -1,4 +1,4 @@
-import type { Activity, SportFilter } from './types';
+import type { Activity } from './types';
 
 // ── Province & Country Extraction (memoized on unique location strings) ──
 
@@ -321,6 +321,14 @@ export function hasSubstantialRoute(activity: Activity): boolean {
   return substantialRouteFlags.get(activity) === true;
 }
 
+export const NON_DISTANCE_ACTIVITY_TYPES = new Set(['floor_climbing']);
+
+export function isDistanceActivity(activity: Activity): boolean {
+  return (
+    activity.distance > 0 && !NON_DISTANCE_ACTIVITY_TYPES.has(activity.type)
+  );
+}
+
 // ── Precomputed Single-Pass Activity Index ──
 
 export interface PersonalBestEntry {
@@ -458,8 +466,10 @@ export function getActivityIndex(activities: Activity[]): ActivityIndex {
       latest = a;
     }
 
-    uniqueDayNums.add(ed);
-    weekKeySet.add(simpleWeekKeyFromYMD(y, m0, d));
+    if (isDistanceActivity(a)) {
+      uniqueDayNums.add(ed);
+      weekKeySet.add(simpleWeekKeyFromYMD(y, m0, d));
+    }
 
     // byYear
     let yrList = byYear.get(y);
@@ -688,7 +698,7 @@ export function getActivityIndex(activities: Activity[]): ActivityIndex {
 
 export function filterActivities(
   activities: Activity[],
-  filter: SportFilter,
+  filter: string,
   year: number | null
 ): Activity[] {
   if (filter === 'all' && year === null) return activities;
