@@ -437,6 +437,12 @@ export function getActivityIndex(activities: Activity[]): ActivityIndex {
   const distByType = new Map<string, number>();
   const secsByType = new Map<string, number>();
   const countByType = new Map<string, number>();
+  const latestByType = new Map<string, Activity>();
+  const latestDateByType = new Map<string, string>();
+  const countriesByType = new Map<string, Set<string>>();
+  const provincesByType = new Map<string, Set<string>>();
+  const minYearByType = new Map<string, number>();
+  const maxYearByType = new Map<string, number>();
 
   for (let i = 0; i < n; i++) {
     const a = activities[i];
@@ -482,6 +488,19 @@ export function getActivityIndex(activities: Activity[]): ActivityIndex {
     // byType & byTypeAndYear
     const tp = a.type;
     availableTypes.add(tp);
+    const typeLatestDate = latestDateByType.get(tp) ?? '';
+    if (dateStr > typeLatestDate) {
+      latestDateByType.set(tp, dateStr);
+      latestByType.set(tp, a);
+    }
+    const typeMinYear = minYearByType.get(tp);
+    if (typeMinYear === undefined || y < typeMinYear) {
+      minYearByType.set(tp, y);
+    }
+    const typeMaxYear = maxYearByType.get(tp);
+    if (typeMaxYear === undefined || y > typeMaxYear) {
+      maxYearByType.set(tp, y);
+    }
     let tpList = byType.get(tp);
     if (!tpList) {
       tpList = [];
@@ -515,10 +534,24 @@ export function getActivityIndex(activities: Activity[]): ActivityIndex {
     const loc = a.location_country;
     if (loc && loc !== 'None') {
       const c = extractCountry(loc);
-      if (c) countries.add(c);
+      if (c) {
+        countries.add(c);
+        let typeCountries = countriesByType.get(tp);
+        if (!typeCountries) {
+          typeCountries = new Set();
+          countriesByType.set(tp, typeCountries);
+        }
+        typeCountries.add(c);
+      }
       const p = extractProvince(loc);
       if (p) {
         provinceCounts.set(p, (provinceCounts.get(p) ?? 0) + 1);
+        let typeProvinces = provincesByType.get(tp);
+        if (!typeProvinces) {
+          typeProvinces = new Set();
+          provincesByType.set(tp, typeProvinces);
+        }
+        typeProvinces.add(p);
         let pList = byProvince.get(p);
         if (!pList) {
           pList = [];
@@ -649,14 +682,19 @@ export function getActivityIndex(activities: Activity[]): ActivityIndex {
     latest,
   });
   for (const tp of availableTypes) {
+    const typeMinYear = minYearByType.get(tp);
+    const typeMaxYear = maxYearByType.get(tp);
     profileByFilter.set(tp, {
       totalDistance: distByType.get(tp) ?? 0,
       totalCount: countByType.get(tp) ?? 0,
       totalSeconds: secsByType.get(tp) ?? 0,
-      yearsActive,
-      countryCount: countries.size,
-      provinceCount: provinceCounts.size,
-      latest,
+      yearsActive:
+        typeMinYear !== undefined && typeMaxYear !== undefined
+          ? typeMaxYear - typeMinYear + 1
+          : 0,
+      countryCount: countriesByType.get(tp)?.size ?? 0,
+      provinceCount: provincesByType.get(tp)?.size ?? 0,
+      latest: latestByType.get(tp) ?? null,
     });
   }
 

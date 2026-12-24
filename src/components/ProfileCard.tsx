@@ -209,7 +209,7 @@ export const ProfileCard = memo(function ProfileCard({
             {latest.type === 'Run'
               ? '🏃 '
               : latest.type === 'floor_climbing'
-                ? '🧗 '
+                ? '🪜 '
                 : '🚴 '}
             {latest.name ||
               (latest.type === 'Run'
