@@ -9,6 +9,30 @@ interface State {
   message: string;
 }
 
+const CHUNK_RELOAD_KEY = 'running-page-chunk-reload';
+const CHUNK_RELOAD_WINDOW_MS = 10_000;
+const CHUNK_LOAD_ERROR_RE =
+  /dynamically imported module|Importing a module script failed|not a valid JavaScript MIME type|Expected a JavaScript module script|Loading chunk .* failed/i;
+
+function isChunkLoadError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return CHUNK_LOAD_ERROR_RE.test(message);
+}
+
+function requestChunkReload(): boolean {
+  try {
+    const last = Number(sessionStorage.getItem(CHUNK_RELOAD_KEY) ?? 0);
+    if (last > 0 && Date.now() - last < CHUNK_RELOAD_WINDOW_MS) {
+      return false;
+    }
+    sessionStorage.setItem(CHUNK_RELOAD_KEY, String(Date.now()));
+  } catch {
+    return false;
+  }
+  window.location.reload();
+  return true;
+}
+
 /**
  * Catches render-time errors thrown by descendants (e.g. the Suspense data
  * source throwing a fetch error instead of a promise) so a failed
@@ -26,9 +50,14 @@ export class ErrorBoundary extends Component<Props, State> {
 
   componentDidCatch(error: unknown, _info: ErrorInfo) {
     console.error('ErrorBoundary caught:', error);
+    if (isChunkLoadError(error)) requestChunkReload();
   }
 
   private handleRetry = () => {
+    if (isChunkLoadError(this.state.message)) {
+      window.location.reload();
+      return;
+    }
     resetActivityData();
     this.setState({ hasError: false, message: '' });
   };
@@ -47,7 +76,7 @@ export class ErrorBoundary extends Component<Props, State> {
             className="text-base font-medium"
             style={{ color: 'var(--color-text, #e6edf3)' }}
           >
-            Failed to load activities
+            Failed to load page
           </p>
           <p className="text-xs">{this.state.message}</p>
           <button
