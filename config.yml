@@ -27,8 +27,8 @@ theme: dark
 theme_preset: dashboard
 
 # ── 运动目标 ──────────────────────────────────────────────────────────────────
-# unit: distance → 单位 km
-
+# unit: distance → 单位 km，time → 单位分钟，floors → 单位层
+# 键名与活动 type 对应，例如 Run、floor_climbing
 goals:
   all:
     yearly: 2000
@@ -41,3 +41,9 @@ goals:
     monthly: 150
     weekly: 35
     unit: distance
+
+  floor_climbing:
+    yearly: 5000
+    monthly: 400
+    weekly: 100
+    unit: floors

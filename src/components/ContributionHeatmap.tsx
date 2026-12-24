@@ -18,9 +18,10 @@ import {
 import {
   civilToEpochDay,
   daysInMonth,
+  formatFloors,
+  getActivityFloors,
   getActivityIndex,
   getActivityMovingSeconds,
-  isDistanceActivity,
   isLeapYear,
   parseDay,
   parseMonth,
@@ -76,12 +77,13 @@ interface HeatmapProps {
   onSelectActivity?: (a: Activity | null) => void;
 }
 
-type DisplayType = 'Run' | 'Ride' | 'Hike' | 'Training';
+type DisplayType = 'Run' | 'Ride' | 'Hike' | 'Training' | 'Climbing';
 
 function toDisplayType(type: string): DisplayType {
   if (type === 'Run') return 'Run';
   if (type === 'Ride') return 'Ride';
   if (type === 'Hike') return 'Hike';
+  if (type === 'floor_climbing') return 'Climbing';
   return 'Training';
 }
 
@@ -90,6 +92,7 @@ const TYPE_PALETTES: Record<string, string[]> = {
   Ride: ['#bfdbfe', '#60a5fa', '#3b82f6', '#2563eb'],
   Hike: ['#bbf7d0', '#4ade80', '#22c55e', '#16a34a'],
   Training: ['#fce7f3', '#f9a8d4', '#ec4899', '#db2777'],
+  Climbing: ['#e9d5ff', '#c084fc', '#a855f7', '#7e22ce'],
 };
 
 const LIGHT_TYPE_PALETTES: Record<string, string[]> = {
@@ -97,6 +100,7 @@ const LIGHT_TYPE_PALETTES: Record<string, string[]> = {
   Ride: ['#d3e2ee', '#8ab0ca', '#467ea2', '#234f70'],
   Hike: ['#d6e5dc', '#94bba5', '#578e73', '#2e5c46'],
   Training: ['#e3e1ea', '#b9b4cb', '#7d7599', '#4b4368'],
+  Climbing: ['#ede9fe', '#c4b5fd', '#8b5cf6', '#6d28d9'],
 };
 
 const TYPE_LABELS: Record<string, { zh: string; en: string }> = {
@@ -104,6 +108,7 @@ const TYPE_LABELS: Record<string, { zh: string; en: string }> = {
   Ride: { zh: '骑行', en: 'Ride' },
   Hike: { zh: '徒步', en: 'Hike' },
   Training: { zh: '训练', en: 'Training' },
+  Climbing: { zh: '爬楼', en: 'Stair Climb' },
   WeightTraining: { zh: '力量训练', en: 'Weight Training' },
   Workout: { zh: '综合训练', en: 'Workout' },
   StairStepper: { zh: '楼梯机', en: 'Stair Stepper' },
@@ -130,7 +135,7 @@ function getColor(
       ? dark
         ? ['#eef2bd', '#dce68a', '#b7c64b', '#879629']
         : palettes.Run
-      : (palettes[filter] ?? palettes.Run);
+      : (palettes[toDisplayType(filter)] ?? palettes.Run);
   return palette[level - 1] ?? palette[0];
 }
 
@@ -167,6 +172,7 @@ interface BuiltYearGrid {
   stats: {
     count: number;
     distance: number;
+    floors: number;
     time: number;
     pace: number;
   };
@@ -207,6 +213,7 @@ function buildYearGrid(
 
   const dayDist = new Float64Array(totalDays);
   const dayRawDist = new Float64Array(totalDays);
+  const dayFloors = new Float64Array(totalDays);
   const dayTime = new Float64Array(totalDays);
   const dayMaxActDist = new Float64Array(totalDays);
   const dayDomType: (DisplayType | undefined)[] = new Array(totalDays);
@@ -214,6 +221,7 @@ function buildYearGrid(
   const presentTypes = new Set<DisplayType>();
 
   let totalDist = 0;
+  let totalFloors = 0;
   let totalTime = 0;
   let totalCount = 0;
   let runDistance = 0;
@@ -229,11 +237,12 @@ function buildYearGrid(
 
   for (let i = 0; i < yearActivities.length; i++) {
     const a = yearActivities[i];
-    if (!isDistanceActivity(a)) continue;
     totalCount++;
     const secs = getActivityMovingSeconds(a);
     const dist = a.distance;
+    const floors = getActivityFloors(a);
     totalDist += dist;
+    totalFloors += floors;
     totalTime += secs;
 
     const dt = toDisplayType(a.type);
@@ -249,8 +258,9 @@ function buildYearGrid(
     const doy = monthStartDoy[m0] + (d - 1);
     if (doy < 0 || doy >= totalDays) continue;
 
-    dayDist[doy] += dist > 0 ? dist : 1;
+    dayDist[doy] += dist > 0 ? dist : floors > 0 ? floors : 1;
     if (dist > 0) dayRawDist[doy] += dist;
+    dayFloors[doy] += floors;
     dayTime[doy] += secs;
 
     if (!dayActsArr[doy]) {
@@ -274,6 +284,7 @@ function buildYearGrid(
     Ride: 1,
     Hike: 1,
     Training: 1,
+    Climbing: 1,
   };
   let maxVal = 1;
   for (let d = 0; d < totalDays; d++) {
@@ -281,7 +292,12 @@ function buildYearGrid(
     if (dd > maxVal) maxVal = dd;
     if (isAll && dayActsArr[d]) {
       const dom = dayDomType[d]!;
-      const val = dom === 'Training' ? dayTime[d] : dayRawDist[d];
+      const val =
+        dom === 'Training'
+          ? dayTime[d]
+          : dom === 'Climbing'
+            ? dayFloors[d]
+            : dayRawDist[d];
       if (val > typeMaxMap[dom]) typeMaxMap[dom] = val;
     }
   }
@@ -310,7 +326,12 @@ function buildYearGrid(
       const dist = dayDist[doy];
       const timeSecs = dayTime[doy];
       const domType: DisplayType = dayDomType[doy] ?? 'Training';
-      const typeValue = domType === 'Training' ? timeSecs : dayRawDist[doy];
+      const typeValue =
+        domType === 'Training'
+          ? timeSecs
+          : domType === 'Climbing'
+            ? dayFloors[doy]
+            : dayRawDist[doy];
       const typeRatio = acts.length > 0 ? typeValue / typeMaxMap[domType] : 0;
       const rawKm = (dayRawDist[doy] / 1000).toFixed(1);
       const titleText =
@@ -318,7 +339,9 @@ function buildYearGrid(
           ? key
           : domType === 'Training'
             ? `${key}: ${Math.round(timeSecs / 60)}min`
-            : `${key}: ${rawKm} km`;
+            : domType === 'Climbing'
+              ? `${key}: ${formatFloors(dayFloors[doy])} 层`
+              : `${key}: ${rawKm} km`;
 
       if (acts.length > 0) dayLookup.set(key, acts);
 
@@ -345,6 +368,7 @@ function buildYearGrid(
     stats: {
       count: totalCount,
       distance: totalDist,
+      floors: totalFloors,
       time: totalTime,
       pace: avgPace,
     },
@@ -440,8 +464,8 @@ export const ContributionHeatmap = memo(function ContributionHeatmap({
     for (let i = 0; i < yearData.length; i++) {
       for (const tp of yearData[i].presentTypes) merged.add(tp);
     }
-    return (['Run', 'Ride', 'Hike', 'Training'] as const).filter((tp) =>
-      merged.has(tp)
+    return (['Run', 'Ride', 'Hike', 'Training', 'Climbing'] as const).filter(
+      (tp) => merged.has(tp)
     );
   }, [yearData, isAll]);
 
@@ -450,7 +474,11 @@ export const ContributionHeatmap = memo(function ContributionHeatmap({
       ? locale === 'zh'
         ? '跑步热力图'
         : 'Run Heatmap'
-      : t('heatmapTitle');
+      : filter === 'floor_climbing'
+        ? locale === 'zh'
+          ? '爬楼热力图'
+          : 'Stair Climb Heatmap'
+        : t('heatmapTitle');
 
   const handleSelectYear = (yr: number | 'all') => {
     setExportUrl('');
@@ -520,16 +548,26 @@ export const ContributionHeatmap = memo(function ContributionHeatmap({
     if (selectedYear !== 'all') return null;
     let count = 0;
     let distance = 0;
+    let floors = 0;
     let time = 0;
     for (let i = 0; i < yearData.length; i++) {
       count += yearData[i].stats.count;
       distance += yearData[i].stats.distance;
+      floors += yearData[i].stats.floors;
       time += yearData[i].stats.time;
     }
-    return { count, distance, time };
+    return { count, distance, floors, time };
   }, [yearData, selectedYear]);
 
   const emptyColor = emptyCellColor(dark);
+  const formatTimeStat = (secs: number) =>
+    secs > 0 && secs < 3600
+      ? `${Math.round(secs / 60)}m`
+      : `${(secs / 3600).toFixed(0)}h`;
+  const formatScopeMetric = (stats: { distance: number; floors: number }) =>
+    filter === 'floor_climbing'
+      ? `${formatFloors(stats.floors)} ${locale === 'zh' ? '层' : 'floors'}`
+      : `${formatDistance(stats.distance)} km`;
 
   return (
     <div
@@ -708,7 +746,7 @@ export const ContributionHeatmap = memo(function ContributionHeatmap({
                       </span>
                       <span className="text-xs text-[var(--color-muted)]">
                         {stats.count} {locale === 'zh' ? '次' : 'sessions'} ·{' '}
-                        {formatDistance(stats.distance)} km
+                        {formatScopeMetric(stats)}
                       </span>
                     </div>
                   )}
@@ -822,7 +860,9 @@ export const ContributionHeatmap = memo(function ContributionHeatmap({
               onClick={() => onSelectActivity?.(activity)}
             >
               {activity.start_date_local.slice(11, 16)} · {activity.name} ·{' '}
-              {(activity.distance / 1000).toFixed(1)} km
+              {getActivityFloors(activity) > 0 && activity.distance <= 0
+                ? `${formatFloors(getActivityFloors(activity))} ${locale === 'zh' ? '层' : 'floors'}`
+                : `${(activity.distance / 1000).toFixed(1)} km`}
             </button>
           ))}
           <button
@@ -921,7 +961,7 @@ export const ContributionHeatmap = memo(function ContributionHeatmap({
                     d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"
                   />
                 </svg>
-                {(allStats.time / 3600).toFixed(0)}h
+                {formatTimeStat(allStats.time)}
               </span>
               <span className="flex items-center gap-1 font-mono">
                 <svg
@@ -937,7 +977,7 @@ export const ContributionHeatmap = memo(function ContributionHeatmap({
                     d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"
                   />
                 </svg>
-                {formatDistance(allStats.distance)} km
+                {formatScopeMetric(allStats)}
               </span>
             </div>
           )
@@ -973,7 +1013,7 @@ export const ContributionHeatmap = memo(function ContributionHeatmap({
                     d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"
                   />
                 </svg>
-                {(yearData[0].stats.time / 3600).toFixed(0)}h
+                {formatTimeStat(yearData[0].stats.time)}
               </span>
               <span className="flex items-center gap-1 font-mono">
                 <svg
@@ -989,7 +1029,7 @@ export const ContributionHeatmap = memo(function ContributionHeatmap({
                     d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"
                   />
                 </svg>
-                {formatDistance(yearData[0].stats.distance)} km
+                {formatScopeMetric(yearData[0].stats)}
               </span>
               {filter === 'Run' && yearData[0].stats.pace > 0 && (
                 <span className="flex items-center gap-1 font-mono">

@@ -9,8 +9,8 @@ export interface GoalConfig {
   yearly: number;
   monthly: number;
   weekly: number;
-  /** 'distance' (km) | 'time' (minutes) */
-  unit: 'distance' | 'time';
+  /** 'distance' (km) | 'time' (minutes) | 'floors' */
+  unit: 'distance' | 'time' | 'floors';
 }
 
 interface AppConfig {
