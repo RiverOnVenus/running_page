@@ -1,3 +1,4 @@
+import asyncio
 import importlib
 from datetime import timedelta
 from pathlib import Path
@@ -27,6 +28,11 @@ FLOOR_CLIMBING_GPX = """<gpx xmlns="http://www.topografix.com/GPX/1/1" version="
 
 HIIT_GPX = FLOOR_CLIMBING_GPX.replace(
     "<type>floor_climbing</type>", "<type>hiit</type>"
+)
+
+FLOOR_CLIMBING_GPX_WITH_FLOORS = FLOOR_CLIMBING_GPX.replace(
+    "<elapsed_time>45.41</elapsed_time>",
+    "<elapsed_time>45.41</elapsed_time>\n    <floors_climbed>12.0</floors_climbed>",
 )
 
 
@@ -62,6 +68,55 @@ def test_sync_floor_climbing_gpx_without_distance(generator, monkeypatch, tmp_pa
     assert activity["average_heartrate"] == 129
     assert activity["summary_polyline"] is None
     assert timedelta(seconds=45) < _parse_moving_time(activity["moving_time"])
+
+
+def test_sync_floor_climbing_gpx_reads_floors(generator, monkeypatch, tmp_path):
+    gpx_dir = tmp_path / "GPX_OUT"
+    gpx_dir.mkdir()
+    (gpx_dir / "22278243578.gpx").write_text(
+        FLOOR_CLIMBING_GPX_WITH_FLOORS, encoding="utf-8"
+    )
+    monkeypatch.setattr(generator, "save_synced_data_file_list", lambda files: None)
+    track_loader = importlib.import_module("gpxtrackposter.track_loader")
+    monkeypatch.setattr(track_loader, "load_synced_file_list", list)
+
+    app = generator.Generator(tmp_path / "activities.db")
+    try:
+        app.sync_from_data_dir(str(gpx_dir), file_suffix="gpx")
+        activities = app.load()
+    finally:
+        app.session.close()
+        app.session.bind.dispose()
+
+    assert len(activities) == 1
+    assert activities[0]["floors_climbed"] == 12.0
+
+
+def test_garmin_refresh_floors_backfills_existing_gpx(generator, tmp_path):
+    gpx_dir = tmp_path / "GPX_OUT"
+    gpx_dir.mkdir()
+    gpx_path = gpx_dir / "22278243578.gpx"
+    gpx_path.write_text(FLOOR_CLIMBING_GPX, encoding="utf-8")
+    garmin_sync = importlib.import_module("garmin_sync")
+
+    class FakeClient:
+        async def get_activity_summary(self, activity_id):
+            assert activity_id == "22278243578"
+            return {"summaryDTO": {"floorsClimbed": 18}}
+
+    updated = asyncio.run(
+        garmin_sync.refresh_floor_climbing_gpx(FakeClient(), str(gpx_dir))
+    )
+    assert updated == ["22278243578.gpx"]
+    assert "<floors_climbed>18</floors_climbed>" in gpx_path.read_text(encoding="utf-8")
+
+    updated_again = asyncio.run(
+        garmin_sync.refresh_floor_climbing_gpx(FakeClient(), str(gpx_dir))
+    )
+    assert updated_again == []
+    assert (
+        garmin_sync.get_summary_floors({"summaryDTO": {"floorsClimbed": 18.5}}) == 18.5
+    )
 
 
 def test_streak_excludes_non_distance_activities(generator, tmp_path):

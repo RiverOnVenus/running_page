@@ -56,6 +56,7 @@ class Track:
         self.special = False
         self.average_heartrate = None
         self.elevation_gain = None
+        self.floors_climbed = None
         self.moving_dict = {}
         self.run_id = 0
         self.start_latlng = []
@@ -145,6 +146,7 @@ class Track:
         self.run_id = activity.run_id
         self.type = get_normalized_sport_type(activity.type)
         self.subtype = activity.subtype if hasattr(activity, "subtype") else None
+        self.floors_climbed = getattr(activity, "floors_climbed", None)
         # Load moving_dict from database
         self.moving_dict = {
             "distance": self.length,
@@ -366,6 +368,12 @@ class Track:
             if gpx_extensions.get("elapsed_time") is None
             else datetime.timedelta(seconds=float(gpx_extensions.get("elapsed_time")))
         )
+        floors_climbed = gpx_extensions.get("floors_climbed")
+        if floors_climbed not in (None, ""):
+            try:
+                self.floors_climbed = float(floors_climbed)
+            except ValueError:
+                print(f"Invalid floors_climbed value: {floors_climbed}")
 
     def _load_fit_data(self, fit: dict):
         _polylines = []
@@ -484,6 +492,7 @@ class Track:
                 int(self.average_heartrate) if self.average_heartrate else None
             ),
             "elevation_gain": (int(self.elevation_gain) if self.elevation_gain else 0),
+            "floors_climbed": self.floors_climbed,
             "map": run_map(self.polyline_str),
             "start_latlng": self.start_latlng,
         }

@@ -329,6 +329,16 @@ export function isDistanceActivity(activity: Activity): boolean {
   );
 }
 
+export function getActivityFloors(activity: Activity): number {
+  return activity.floors_climbed && activity.floors_climbed > 0
+    ? activity.floors_climbed
+    : 0;
+}
+
+export function formatFloors(floors: number): string {
+  return Number.isInteger(floors) ? String(floors) : floors.toFixed(1);
+}
+
 // ── Precomputed Single-Pass Activity Index ──
 
 export interface PersonalBestEntry {
@@ -339,6 +349,7 @@ export interface PersonalBestEntry {
 
 export interface ProfileStats {
   totalDistance: number;
+  totalFloors: number;
   totalCount: number;
   totalSeconds: number;
   yearsActive: number;
@@ -433,8 +444,10 @@ export function getActivityIndex(activities: Activity[]): ActivityIndex {
   const pbBestTime = [Infinity, Infinity, Infinity, Infinity];
 
   let allTotalDist = 0;
+  let allTotalFloors = 0;
   let allTotalSecs = 0;
   const distByType = new Map<string, number>();
+  const floorsByType = new Map<string, number>();
   const secsByType = new Map<string, number>();
   const countByType = new Map<string, number>();
   const latestByType = new Map<string, Activity>();
@@ -564,7 +577,10 @@ export function getActivityIndex(activities: Activity[]): ActivityIndex {
     // Totals
     allTotalDist += a.distance;
     allTotalSecs += secs;
+    const floors = getActivityFloors(a);
+    allTotalFloors += floors;
     distByType.set(tp, (distByType.get(tp) ?? 0) + a.distance);
+    floorsByType.set(tp, (floorsByType.get(tp) ?? 0) + floors);
     secsByType.set(tp, (secsByType.get(tp) ?? 0) + secs);
     countByType.set(tp, (countByType.get(tp) ?? 0) + 1);
 
@@ -674,6 +690,7 @@ export function getActivityIndex(activities: Activity[]): ActivityIndex {
   const profileByFilter = new Map<string, ProfileStats>();
   profileByFilter.set('all', {
     totalDistance: allTotalDist,
+    totalFloors: allTotalFloors,
     totalCount: n,
     totalSeconds: allTotalSecs,
     yearsActive,
@@ -686,6 +703,7 @@ export function getActivityIndex(activities: Activity[]): ActivityIndex {
     const typeMaxYear = maxYearByType.get(tp);
     profileByFilter.set(tp, {
       totalDistance: distByType.get(tp) ?? 0,
+      totalFloors: floorsByType.get(tp) ?? 0,
       totalCount: countByType.get(tp) ?? 0,
       totalSeconds: secsByType.get(tp) ?? 0,
       yearsActive:

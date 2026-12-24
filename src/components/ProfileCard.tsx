@@ -3,6 +3,8 @@ import type { Activity, SportFilter } from '../types';
 import { useLocale } from '../hooks/useLocale';
 import { formatDistance } from '../hooks/useActivities';
 import {
+  formatFloors,
+  getActivityFloors,
   getActivityIndex,
   parseDay,
   parseMonth,
@@ -38,6 +40,7 @@ export const ProfileCard = memo(function ProfileCard({
   const idx = getActivityIndex(activities);
   const stats = idx.profileByFilter.get(filter) ?? {
     totalDistance: 0,
+    totalFloors: 0,
     totalCount: 0,
     totalSeconds: 0,
     yearsActive: idx.yearsActive,
@@ -93,10 +96,21 @@ export const ProfileCard = memo(function ProfileCard({
         </div>
         <div className="flex-1 text-center">
           <p className="font-mono text-3xl font-bold">
-            {formatDistance(stats.totalDistance)}
-            <span className="ml-1 text-base font-normal text-[var(--color-muted)]">
-              km
-            </span>
+            {filter === 'floor_climbing' ? (
+              <>
+                {formatFloors(stats.totalFloors)}
+                <span className="ml-1 text-base font-normal text-[var(--color-muted)]">
+                  {locale === 'zh' ? '层' : 'floors'}
+                </span>
+              </>
+            ) : (
+              <>
+                {formatDistance(stats.totalDistance)}
+                <span className="ml-1 text-base font-normal text-[var(--color-muted)]">
+                  km
+                </span>
+              </>
+            )}
           </p>
           <p className="mt-0.5 flex items-center justify-center gap-1 text-sm text-[var(--color-muted)]">
             <svg
@@ -209,7 +223,7 @@ export const ProfileCard = memo(function ProfileCard({
             {latest.type === 'Run'
               ? '🏃 '
               : latest.type === 'floor_climbing'
-                ? '🪜 '
+                ? '🚶 '
                 : '🚴 '}
             {latest.name ||
               (latest.type === 'Run'
@@ -219,8 +233,11 @@ export const ProfileCard = memo(function ProfileCard({
                   : 'Ride')}
             <span className="font-normal text-[var(--color-muted)]">
               {' '}
-              · {formatDistance(latest.distance)} km ·{' '}
-              {formatDate(latest.start_date_local)}
+              ·{' '}
+              {getActivityFloors(latest) > 0 && latest.distance <= 0
+                ? `${formatFloors(getActivityFloors(latest))} ${locale === 'zh' ? '层' : 'floors'}`
+                : `${formatDistance(latest.distance)} km`}{' '}
+              · {formatDate(latest.start_date_local)}
             </span>
           </p>
         </div>

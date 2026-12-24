@@ -2,6 +2,7 @@ import type { Activity } from '../types';
 import {
   civilToEpochDay,
   daysInMonth,
+  getActivityFloors,
   getActivityMovingSeconds,
   getIsoWeekKey,
   isDistanceActivity,
@@ -30,6 +31,8 @@ export function summarize(activities: Activity[]) {
   let distanceCount = 0;
   let maxDistance = 0;
   let maxSpeed = 0;
+  let floors = 0;
+  let maxFloors = 0;
   let elevation = 0;
   let hrSum = 0;
   let hrCount = 0;
@@ -39,8 +42,11 @@ export function summarize(activities: Activity[]) {
     const dist = a.distance;
     const time = getActivityMovingSeconds(a);
     const hasDistance = isDistanceActivity(a);
+    const activityFloors = getActivityFloors(a);
     distance += dist;
     seconds += time;
+    floors += activityFloors;
+    if (activityFloors > maxFloors) maxFloors = activityFloors;
     if (hasDistance) {
       distanceCount++;
       distanceSeconds += time;
@@ -65,6 +71,8 @@ export function summarize(activities: Activity[]) {
     speed: distanceSeconds > 0 ? distance / distanceSeconds : 0,
     maxDistance,
     maxSpeed,
+    floors,
+    maxFloors,
     elevation,
     heartRate: hrCount > 0 ? hrSum / hrCount : null,
   };
@@ -108,17 +116,20 @@ export function groupSummary(activities: Activity[], period: SummaryPeriod) {
 export function summaryChart(
   activities: Activity[],
   period: SummaryPeriod,
-  key: string
+  key: string,
+  useFloors = false
 ) {
+  const valueOf = (a: Activity) =>
+    useFloors ? getActivityFloors(a) : a.distance / 1000;
   if (period === 'year') {
     const totals = new Float64Array(12);
     for (let i = 0; i < activities.length; i++) {
       const m0 = parseMonth(activities[i].start_date_local);
-      if (m0 >= 0 && m0 < 12) totals[m0] += activities[i].distance;
+      if (m0 >= 0 && m0 < 12) totals[m0] += valueOf(activities[i]);
     }
     return Array.from({ length: 12 }, (_, i) => ({
       label: i + 1 < 10 ? `0${i + 1}` : String(i + 1),
-      km: Number((totals[i] / 1000).toFixed(2)),
+      value: Number(totals[i].toFixed(2)),
     }));
   }
 
@@ -129,11 +140,11 @@ export function summaryChart(
     const totals = new Float64Array(length);
     for (let i = 0; i < activities.length; i++) {
       const d = parseDay(activities[i].start_date_local) - 1;
-      if (d >= 0 && d < length) totals[d] += activities[i].distance;
+      if (d >= 0 && d < length) totals[d] += valueOf(activities[i]);
     }
     return Array.from({ length }, (_, i) => ({
       label: i + 1 < 10 ? `0${i + 1}` : String(i + 1),
-      km: Number((totals[i] / 1000).toFixed(2)),
+      value: Number(totals[i].toFixed(2)),
     }));
   }
 
@@ -145,11 +156,11 @@ export function summaryChart(
         civilToEpochDay(parseYear(s), parseMonth(s), parseDay(s))
       );
       const monIdx = (dow + 6) % 7;
-      totals[monIdx] += activities[i].distance;
+      totals[monIdx] += valueOf(activities[i]);
     }
     return Array.from({ length: 7 }, (_, i) => ({
       label: String(i + 1),
-      km: Number((totals[i] / 1000).toFixed(2)),
+      value: Number(totals[i].toFixed(2)),
     }));
   }
 
@@ -160,9 +171,9 @@ export function summaryChart(
       period === 'life'
         ? a.start_date_local.slice(0, 4)
         : a.start_date_local.slice(11, 16);
-    buckets.set(bucket, (buckets.get(bucket) ?? 0) + a.distance / 1000);
+    buckets.set(bucket, (buckets.get(bucket) ?? 0) + valueOf(a));
   }
   return [...buckets.entries()]
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-    .map(([label, km]) => ({ label, km: Number(km.toFixed(2)) }));
+    .map(([label, value]) => ({ label, value: Number(value.toFixed(2)) }));
 }

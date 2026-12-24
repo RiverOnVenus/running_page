@@ -23,6 +23,7 @@ import httpx
 from config import FOLDER_DICT, JSON_FILE, SQL_FILE
 from garmin_device_adaptor import process_garmin_data
 from lxml import etree
+from synced_data_file_logger import remove_synced_data_file_list
 
 from utils import make_activities_file
 
@@ -235,6 +236,98 @@ def create_element(parent, tag, text):
     return elem
 
 
+def get_summary_floors(activity_summary):
+    summary_dto = activity_summary.get("summaryDTO") or {}
+    floors_climbed = summary_dto.get("floorsClimbed")
+    if floors_climbed is None:
+        floors_climbed = summary_dto.get("totalFloorsClimbed")
+    if floors_climbed is None:
+        floors_climbed = activity_summary.get("floorsClimbed")
+    return floors_climbed
+
+
+def _format_number(value):
+    number = float(value)
+    return str(int(number)) if number.is_integer() else str(number)
+
+
+def _find_child_by_localname(parent, localname):
+    for child in parent:
+        if isinstance(child.tag, str) and etree.QName(child).localname == localname:
+            return child
+    return None
+
+
+def gpx_needs_floors(file_path):
+    try:
+        with open(file_path, "r", encoding="utf-8", errors="ignore") as f:
+            text = f.read()
+    except OSError:
+        return False
+    if "floor_climbing" not in text:
+        return False
+    try:
+        root = etree.fromstring(text.encode("utf-8"))
+    except etree.XMLSyntaxError:
+        return False
+    extensions = _find_child_by_localname(root, "extensions")
+    if extensions is not None:
+        floors_node = _find_child_by_localname(extensions, "floors_climbed")
+        if floors_node is not None and floors_node.text and floors_node.text.strip():
+            return False
+    return True
+
+
+async def update_gpx_floors(file_path, floors):
+    async with aiofiles.open(file_path, "rb") as f:
+        data = await f.read()
+    root = etree.fromstring(data)
+    extensions = _find_child_by_localname(root, "extensions")
+    if extensions is None:
+        extensions = etree.Element("extensions")
+        extensions.text = "\n"
+        extensions.tail = "\n"
+        root.insert(0, extensions)
+    floors_node = _find_child_by_localname(extensions, "floors_climbed")
+    if floors_node is None:
+        floors_node = etree.SubElement(extensions, "floors_climbed")
+        floors_node.tail = "\n"
+        if not extensions.text:
+            extensions.text = "\n"
+    floors_node.text = _format_number(floors)
+    async with aiofiles.open(file_path, "wb") as f:
+        await f.write(etree.tostring(root, encoding="utf-8", pretty_print=True))
+
+
+async def refresh_floor_climbing_gpx(client, folder):
+    updated = []
+    if not os.path.isdir(folder):
+        return updated
+    for name in sorted(os.listdir(folder)):
+        if not name.endswith(".gpx"):
+            continue
+        file_path = os.path.join(folder, name)
+        if not gpx_needs_floors(file_path):
+            continue
+        activity_id = name.split(".")[0]
+        try:
+            summary = await client.get_activity_summary(activity_id)
+        except Exception as e:  # noqa: BLE001
+            print(f"Failed to get activity summary {activity_id}: {e!s}")
+            continue
+        floors = get_summary_floors(summary)
+        if floors is None:
+            print(f"No floorsClimbed in Garmin summary for {activity_id}")
+            continue
+        try:
+            await update_gpx_floors(file_path, floors)
+            updated.append(name)
+            print(f"Updated floors for {activity_id}: {_format_number(floors)}")
+        except Exception as e:  # noqa: BLE001
+            print(f"Failed to update {file_path}: {e!s}")
+    return updated
+
+
 def add_summary_info(file_data, summary_infos, fields=None):
     if summary_infos is None:
         return file_data
@@ -252,8 +345,11 @@ def add_summary_info(file_data, summary_infos, fields=None):
                 "end_time",
                 "moving_time",
                 "elapsed_time",
+                "floors_climbed",
             ]
         for field in fields:
+            if summary_infos.get(field) is None:
+                continue
             create_element(
                 extensions_node, field, get_info_text_value(summary_infos, field)
             )
@@ -343,6 +439,9 @@ def get_garmin_summary_infos(activity_summary, activity_id):
         garmin_summary_infos["end_time"] = end_time.isoformat()
         garmin_summary_infos["moving_time"] = summary_dto.get("movingDuration")
         garmin_summary_infos["elapsed_time"] = summary_dto.get("elapsedDuration")
+        floors_climbed = get_summary_floors(activity_summary)
+        if floors_climbed:
+            garmin_summary_infos["floors_climbed"] = floors_climbed
     except Exception as e:  # noqa: BLE001
         print(f"Failed to get activity summary {activity_id}: {e!s}")
     return garmin_summary_infos
@@ -383,6 +482,12 @@ async def download_new_activities(
         ],
     )
     print(f"Download finished. Elapsed {time.time()-start_time} seconds")
+
+    if file_type == "gpx":
+        refreshed_files = await refresh_floor_climbing_gpx(client, folder)
+        if refreshed_files:
+            remove_synced_data_file_list(refreshed_files)
+            print(f"Refreshing {len(refreshed_files)} floor climbing files")
 
     await client.req.aclose()
     return to_generate_garmin_ids, to_generate_garmin_id2title

@@ -2,6 +2,8 @@ import { memo, useMemo, useState } from 'react';
 import type { Activity, SportFilter } from '../types';
 import { formatDuration, formatPace } from '../hooks/useActivities';
 import {
+  formatFloors,
+  getActivityFloors,
   getActivityIndex,
   getActivityMovingSeconds,
 } from '../core/activityIndex';
@@ -27,7 +29,7 @@ const TYPE_ICONS: Record<string, string> = {
   Workout: '🏋️',
   Ride: '🚴',
   Hike: '🥾',
-  floor_climbing: '🪜',
+  floor_climbing: '🚶',
 };
 
 const TYPE_LABELS: Record<string, { zh: string; en: string }> = {
@@ -177,7 +179,9 @@ export const ActivityLog = memo(function ActivityLog({
               <th className="pb-3 font-medium">{t('date')}</th>
               <th className="pb-3 font-medium">{t('type')}</th>
               <th className="pb-3 font-medium">{t('name')}</th>
-              <th className="pb-3 font-medium">{t('distance')}</th>
+              <th className="pb-3 font-medium">
+                {locale === 'zh' ? '距离/层数' : 'Distance/Floors'}
+              </th>
               <th className="pb-3 font-medium">{t('duration')}</th>
               <th className="pb-3 font-medium">{t('pace')}</th>
               <th className="pb-3 font-medium">{t('hr')}</th>
@@ -198,6 +202,7 @@ export const ActivityLog = memo(function ActivityLog({
             )}
             {pageData.map((a) => {
               const isSelected = selectedId === a.run_id;
+              const floors = getActivityFloors(a);
               return (
                 <tr
                   key={a.run_id}
@@ -231,10 +236,21 @@ export const ActivityLog = memo(function ActivityLog({
                       isSelected ? 'text-[var(--color-accent)]' : ''
                     }`}
                   >
-                    {(a.distance / 1000).toFixed(1)}
-                    <span className="ml-1 text-xs font-normal text-[var(--color-muted)]">
-                      km
-                    </span>
+                    {floors > 0 && a.distance <= 0 ? (
+                      <>
+                        {formatFloors(floors)}
+                        <span className="ml-1 text-xs font-normal text-[var(--color-muted)]">
+                          {locale === 'zh' ? '层' : 'floors'}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        {(a.distance / 1000).toFixed(1)}
+                        <span className="ml-1 text-xs font-normal text-[var(--color-muted)]">
+                          km
+                        </span>
+                      </>
+                    )}
                   </td>
                   <td className="py-3 text-[var(--color-muted)]">
                     {formatDuration(getActivityMovingSeconds(a))}

@@ -4,6 +4,8 @@ import { formatDistance } from '../hooks/useActivities';
 import {
   civilToEpochDay,
   dayOfYear as getDayOfYear,
+  formatFloors,
+  getActivityFloors,
   getActivityIndex,
   isDistanceActivity,
   simpleWeekKeyFromYMD,
@@ -49,6 +51,9 @@ export const StatsCards = memo(function StatsCards({
   const { t, locale } = useLocale();
   const { dark } = useTheme();
   const goal = GOALS[filter] ?? DEFAULT_GOAL;
+  const floorMode = filter === 'floor_climbing';
+  const hasFloorGoal = Boolean(GOALS[filter]);
+  const floorUnit = locale === 'zh' ? '层' : 'floors';
   const yearGoalMeters = goal.unit === 'time' ? 0 : goal.yearly * 1000;
   const monthGoalMeters = goal.unit === 'time' ? 0 : goal.monthly * 1000;
   const weekGoalMeters = goal.unit === 'time' ? 0 : goal.weekly * 1000;
@@ -82,6 +87,7 @@ export const StatsCards = memo(function StatsCards({
     // 1. Single pass over `activities` for selected-year stats + visual week days
     const actIdx = getActivityIndex(activities);
     let yearDistance = 0;
+    let yearFloors = 0;
     let yearCount = 0;
     let yearSeconds = 0;
     const visualWeekBuckets: Activity[][] = [[], [], [], [], [], [], []];
@@ -90,6 +96,7 @@ export const StatsCards = memo(function StatsCards({
       const a = activities[i];
       if (actIdx.years[i] === currentYear) {
         yearDistance += a.distance;
+        yearFloors += getActivityFloors(a);
         yearCount++;
         yearSeconds += actIdx.movingSecs[i];
       }
@@ -103,16 +110,21 @@ export const StatsCards = memo(function StatsCards({
     // 2. Single pass over `allActivities` for last-year, current/last month, current/last week
     const allIdx = getActivityIndex(allActivities);
     let lastYearDistance = 0;
+    let lastYearFloors = 0;
     let lastYearSeconds = 0;
     let monthDistance = 0;
+    let monthFloors = 0;
     let monthCount = 0;
     let monthSeconds = 0;
     let lastMonthDistance = 0;
+    let lastMonthFloors = 0;
     let lastMonthSeconds = 0;
     let weekDistance = 0;
+    let weekFloors = 0;
     let weekCount = 0;
     let weekSeconds = 0;
     let lastWeekDistance = 0;
+    let lastWeekFloors = 0;
     let lastWeekSeconds = 0;
 
     const checkFilter = filter !== 'all';
@@ -126,14 +138,17 @@ export const StatsCards = memo(function StatsCards({
       const ed = allIdx.epochDays[i];
       const secs = allIdx.movingSecs[i];
       const dist = a.distance;
+      const floors = getActivityFloors(a);
 
       if (y === currentYear - 1 && allIdx.dayOfYears[i] <= nowDoy) {
         lastYearDistance += dist;
+        lastYearFloors += floors;
         lastYearSeconds += secs;
       }
 
       if (y === nowY && m0 === nowM0) {
         monthDistance += dist;
+        monthFloors += floors;
         monthCount++;
         monthSeconds += secs;
       } else if (
@@ -142,11 +157,13 @@ export const StatsCards = memo(function StatsCards({
         d <= nowD
       ) {
         lastMonthDistance += dist;
+        lastMonthFloors += floors;
         lastMonthSeconds += secs;
       }
 
       if (ed >= weekStartEpochDay) {
         weekDistance += dist;
+        weekFloors += floors;
         weekCount++;
         weekSeconds += secs;
       } else if (
@@ -154,6 +171,7 @@ export const StatsCards = memo(function StatsCards({
         allIdx.dateSecs[i] <= lastWeekEndSec
       ) {
         lastWeekDistance += dist;
+        lastWeekFloors += floors;
         lastWeekSeconds += secs;
       }
     }
@@ -231,26 +249,32 @@ export const StatsCards = memo(function StatsCards({
 
     return {
       yearDistance,
+      yearFloors,
       yearCount,
       yearSeconds,
       yearDiff:
         goal.unit === 'time'
           ? yearSeconds - lastYearSeconds
           : yearDistance - lastYearDistance,
+      yearFloorDiff: yearFloors - lastYearFloors,
       monthDistance,
+      monthFloors,
       monthCount,
       monthSeconds,
       monthDiff:
         goal.unit === 'time'
           ? monthSeconds - lastMonthSeconds
           : monthDistance - lastMonthDistance,
+      monthFloorDiff: monthFloors - lastMonthFloors,
       weekDistance,
+      weekFloors,
       weekCount,
       weekSeconds,
       weekDiff:
         goal.unit === 'time'
           ? weekSeconds - lastWeekSeconds
           : weekDistance - lastWeekDistance,
+      weekFloorDiff: weekFloors - lastWeekFloors,
       currentStreak,
       currentWeekStreak,
       longestStreak: actIdx.longestDayStreak,
@@ -261,6 +285,15 @@ export const StatsCards = memo(function StatsCards({
 
   const formatHours = (secs: number) => `${(secs / 3600).toFixed(1)}h`;
   const unit = filter === 'Run' ? t('runs') : t('activities');
+  const yearDiff = floorMode ? stats.yearFloorDiff : stats.yearDiff;
+  const monthDiff = floorMode ? stats.monthFloorDiff : stats.monthDiff;
+  const weekDiff = floorMode ? stats.weekFloorDiff : stats.weekDiff;
+  const formatDiff = (value: number) =>
+    floorMode
+      ? `${formatFloors(Math.abs(value))} ${floorUnit}`
+      : goal.unit === 'time'
+        ? formatHours(Math.abs(value))
+        : `${formatDistance(Math.abs(value))} km`;
   const weekLabels =
     locale === 'zh'
       ? ['一', '二', '三', '四', '五', '六', '日']
@@ -287,24 +320,44 @@ export const StatsCards = memo(function StatsCards({
           {t('yearlyGoal')}
         </p>
         <p className="font-mono text-3xl font-bold whitespace-nowrap">
-          {goal.unit === 'time'
-            ? formatHours(stats.yearSeconds)
-            : formatDistance(stats.yearDistance)}
+          {floorMode
+            ? formatFloors(stats.yearFloors)
+            : goal.unit === 'time'
+              ? formatHours(stats.yearSeconds)
+              : formatDistance(stats.yearDistance)}
           <span className="ml-1 text-base font-normal text-[var(--color-muted)]">
-            /{' '}
-            {goal.unit === 'time'
-              ? `${Math.round(yearGoalMins / 60)}h`
-              : `${goal.yearly} km`}
+            {floorMode
+              ? hasFloorGoal
+                ? `/ ${goal.yearly} ${floorUnit}`
+                : ` ${floorUnit}`
+              : `/ ${
+                  goal.unit === 'time'
+                    ? `${Math.round(yearGoalMins / 60)}h`
+                    : `${goal.yearly} km`
+                }`}
           </span>
         </p>
-        <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-[var(--color-border)]">
-          <div
-            className="h-full rounded-full bg-[var(--color-accent)] transition-all"
-            style={{
-              width: `${Math.min(goal.unit === 'time' ? (stats.yearSeconds / (yearGoalMins * 60)) * 100 : (stats.yearDistance / yearGoalMeters) * 100, 100)}%`,
-            }}
-          />
-        </div>
+        {(!floorMode || hasFloorGoal) && (
+          <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-[var(--color-border)]">
+            <div
+              className="h-full rounded-full bg-[var(--color-accent)] transition-all"
+              style={{
+                width: `${
+                  floorMode
+                    ? goal.yearly > 0
+                      ? Math.min((stats.yearFloors / goal.yearly) * 100, 100)
+                      : 0
+                    : Math.min(
+                        goal.unit === 'time'
+                          ? (stats.yearSeconds / (yearGoalMins * 60)) * 100
+                          : (stats.yearDistance / yearGoalMeters) * 100,
+                        100
+                      )
+                }%`,
+              }}
+            />
+          </div>
+        )}
         <div className="mt-3 flex items-center justify-between text-sm text-[var(--color-muted)]">
           <span className="flex items-center gap-1.5">
             <svg
@@ -325,13 +378,9 @@ export const StatsCards = memo(function StatsCards({
           <span>{formatHours(stats.yearSeconds)}</span>
         </div>
         <p
-          className={`mt-1.5 text-xs ${stats.yearDiff >= 0 ? 'text-emerald-500' : 'text-red-400'}`}
+          className={`mt-1.5 text-xs ${yearDiff >= 0 ? 'text-emerald-500' : 'text-red-400'}`}
         >
-          {stats.yearDiff >= 0 ? '↗' : '↘'}{' '}
-          {goal.unit === 'time'
-            ? formatHours(Math.abs(stats.yearDiff))
-            : `${formatDistance(Math.abs(stats.yearDiff))} km`}{' '}
-          {t('vsLastYear')}
+          {yearDiff >= 0 ? '↗' : '↘'} {formatDiff(yearDiff)} {t('vsLastYear')}
         </p>
       </div>
 
@@ -354,24 +403,44 @@ export const StatsCards = memo(function StatsCards({
           {t('monthlyGoal')}
         </p>
         <p className="font-mono text-3xl font-bold whitespace-nowrap">
-          {goal.unit === 'time'
-            ? formatHours(stats.monthSeconds)
-            : formatDistance(stats.monthDistance)}
+          {floorMode
+            ? formatFloors(stats.monthFloors)
+            : goal.unit === 'time'
+              ? formatHours(stats.monthSeconds)
+              : formatDistance(stats.monthDistance)}
           <span className="ml-1 text-base font-normal text-[var(--color-muted)]">
-            /{' '}
-            {goal.unit === 'time'
-              ? `${Math.round(monthGoalMins / 60)}h`
-              : `${goal.monthly} km`}
+            {floorMode
+              ? hasFloorGoal
+                ? `/ ${goal.monthly} ${floorUnit}`
+                : ` ${floorUnit}`
+              : `/ ${
+                  goal.unit === 'time'
+                    ? `${Math.round(monthGoalMins / 60)}h`
+                    : `${goal.monthly} km`
+                }`}
           </span>
         </p>
-        <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-[var(--color-border)]">
-          <div
-            className="h-full rounded-full bg-[var(--color-accent)] transition-all"
-            style={{
-              width: `${Math.min(goal.unit === 'time' ? (stats.monthSeconds / (monthGoalMins * 60)) * 100 : (stats.monthDistance / monthGoalMeters) * 100, 100)}%`,
-            }}
-          />
-        </div>
+        {(!floorMode || hasFloorGoal) && (
+          <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-[var(--color-border)]">
+            <div
+              className="h-full rounded-full bg-[var(--color-accent)] transition-all"
+              style={{
+                width: `${
+                  floorMode
+                    ? goal.monthly > 0
+                      ? Math.min((stats.monthFloors / goal.monthly) * 100, 100)
+                      : 0
+                    : Math.min(
+                        goal.unit === 'time'
+                          ? (stats.monthSeconds / (monthGoalMins * 60)) * 100
+                          : (stats.monthDistance / monthGoalMeters) * 100,
+                        100
+                      )
+                }%`,
+              }}
+            />
+          </div>
+        )}
         <div className="mt-3 flex items-center justify-between text-sm text-[var(--color-muted)]">
           <span className="flex items-center gap-1.5">
             <svg
@@ -392,12 +461,9 @@ export const StatsCards = memo(function StatsCards({
           <span>{formatHours(stats.monthSeconds)}</span>
         </div>
         <p
-          className={`mt-1.5 text-xs ${stats.monthDiff >= 0 ? 'text-emerald-500' : 'text-red-400'}`}
+          className={`mt-1.5 text-xs ${monthDiff >= 0 ? 'text-emerald-500' : 'text-red-400'}`}
         >
-          {stats.monthDiff >= 0 ? '↗' : '↘'}{' '}
-          {goal.unit === 'time'
-            ? formatHours(Math.abs(stats.monthDiff))
-            : `${formatDistance(Math.abs(stats.monthDiff))} km`}{' '}
+          {monthDiff >= 0 ? '↗' : '↘'} {formatDiff(monthDiff)}{' '}
           {t('vsLastMonth')}
         </p>
       </div>
@@ -421,21 +487,44 @@ export const StatsCards = memo(function StatsCards({
           {locale === 'zh' ? '周目标' : 'WEEKLY GOAL'}
         </p>
         <p className="font-mono text-3xl font-bold whitespace-nowrap">
-          {goal.unit === 'time'
-            ? formatHours(stats.weekSeconds)
-            : formatDistance(stats.weekDistance)}
+          {floorMode
+            ? formatFloors(stats.weekFloors)
+            : goal.unit === 'time'
+              ? formatHours(stats.weekSeconds)
+              : formatDistance(stats.weekDistance)}
           <span className="ml-1 text-base font-normal text-[var(--color-muted)]">
-            / {goal.unit === 'time' ? `${weekGoalMins}m` : `${goal.weekly} km`}
+            {floorMode
+              ? hasFloorGoal
+                ? `/ ${goal.weekly} ${floorUnit}`
+                : ` ${floorUnit}`
+              : `/ ${
+                  goal.unit === 'time'
+                    ? `${weekGoalMins}m`
+                    : `${goal.weekly} km`
+                }`}
           </span>
         </p>
-        <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-[var(--color-border)]">
-          <div
-            className="h-full rounded-full bg-[var(--color-accent)] transition-all"
-            style={{
-              width: `${Math.min(goal.unit === 'time' ? (stats.weekSeconds / (weekGoalMins * 60)) * 100 : (stats.weekDistance / weekGoalMeters) * 100, 100)}%`,
-            }}
-          />
-        </div>
+        {(!floorMode || hasFloorGoal) && (
+          <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-[var(--color-border)]">
+            <div
+              className="h-full rounded-full bg-[var(--color-accent)] transition-all"
+              style={{
+                width: `${
+                  floorMode
+                    ? goal.weekly > 0
+                      ? Math.min((stats.weekFloors / goal.weekly) * 100, 100)
+                      : 0
+                    : Math.min(
+                        goal.unit === 'time'
+                          ? (stats.weekSeconds / (weekGoalMins * 60)) * 100
+                          : (stats.weekDistance / weekGoalMeters) * 100,
+                        100
+                      )
+                }%`,
+              }}
+            />
+          </div>
+        )}
         <div className="mt-3 flex items-center justify-between text-sm text-[var(--color-muted)]">
           <span className="flex items-center gap-1.5">
             <svg
@@ -456,12 +545,9 @@ export const StatsCards = memo(function StatsCards({
           <span>{formatHours(stats.weekSeconds)}</span>
         </div>
         <p
-          className={`mt-1.5 text-xs ${stats.weekDiff >= 0 ? 'text-emerald-500' : 'text-red-400'}`}
+          className={`mt-1.5 text-xs ${weekDiff >= 0 ? 'text-emerald-500' : 'text-red-400'}`}
         >
-          {stats.weekDiff >= 0 ? '↗' : '↘'}{' '}
-          {goal.unit === 'time'
-            ? formatHours(Math.abs(stats.weekDiff))
-            : `${formatDistance(Math.abs(stats.weekDiff))} km`}{' '}
+          {weekDiff >= 0 ? '↗' : '↘'} {formatDiff(weekDiff)}{' '}
           {locale === 'zh' ? 'vs 上周同期' : 'vs last week'}
         </p>
       </div>

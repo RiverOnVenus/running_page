@@ -19,6 +19,7 @@ interface RawActivity {
   average_heartrate: number | null;
   average_speed: number;
   elevation_gain: number | null;
+  floors_climbed?: number | null;
   streak: number;
 }
 
@@ -98,6 +99,7 @@ function buildSplitActivities(activitiesPath: string) {
   const hrX10 = new Uint16Array(count);
   const speedX1000 = new Uint16Array(count);
   const streaks = new Uint16Array(count);
+  const floorsX10 = new Uint16Array(count);
 
   for (let i = 0; i < count; i++) {
     const a = raw[i];
@@ -163,6 +165,9 @@ function buildSplitActivities(activitiesPath: string) {
       Math.max(0, Math.round((a.average_speed || 0) * 1000))
     );
     streaks[i] = Math.min(65535, Math.max(0, a.streak || 0));
+    floorsX10[i] = a.floors_climbed
+      ? Math.min(65535, Math.max(0, Math.round(a.floors_climbed * 10)))
+      : 0;
   }
 
   // Binary layout: [uint32 headerLen][UTF-8 JSON header][pad to 8B][aligned TypedArray columns]
@@ -182,7 +187,8 @@ function buildSplitActivities(activitiesPath: string) {
     elevX10.byteLength +
     hrX10.byteLength +
     speedX1000.byteLength +
-    streaks.byteLength;
+    streaks.byteLength +
+    floorsX10.byteLength;
 
   const metaBin = new Uint8Array(dataOffset + colBytes);
   new DataView(metaBin.buffer).setUint32(0, headerBuf.byteLength, true);
@@ -207,6 +213,7 @@ function buildSplitActivities(activitiesPath: string) {
   writeCol(hrX10);
   writeCol(speedX1000);
   writeCol(streaks);
+  writeCol(floorsX10);
 
   return {
     metaBin,

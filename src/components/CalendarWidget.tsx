@@ -3,6 +3,8 @@ import type { Activity } from '../types';
 import { formatDistance } from '../hooks/useActivities';
 import {
   daysInMonth as getDaysInMonth,
+  formatFloors,
+  getActivityFloors,
   getActivityIndex,
   parseDay,
   parseMonth,
@@ -75,14 +77,18 @@ export const CalendarWidget = memo(function CalendarWidget({
   // Read directly from precomputed monthly index
   const byDay = idx.byMonth.get(monthKey) ?? EMPTY_DAY_MAP;
 
-  const { monthCount, distance } = useMemo(() => {
+  const { monthCount, distance, floors } = useMemo(() => {
     let count = 0;
     let dist = 0;
+    let totalFloors = 0;
     for (const list of byDay.values()) {
       count += list.length;
-      for (let i = 0; i < list.length; i++) dist += list[i].distance;
+      for (let i = 0; i < list.length; i++) {
+        dist += list[i].distance;
+        totalFloors += getActivityFloors(list[i]);
+      }
     }
-    return { monthCount: count, distance: dist };
+    return { monthCount: count, distance: dist, floors: totalFloors };
   }, [byDay]);
 
   const offset = (month.getDay() + 6) % 7;
@@ -101,6 +107,11 @@ export const CalendarWidget = memo(function CalendarWidget({
   const monthLabel = zh
     ? `${year}年${monthIndex + 1}月`
     : `${EN_MONTHS[monthIndex]} ${year}`;
+  const monthParts = [`${monthCount} ${zh ? '次活动' : 'activities'}`];
+  if (distance > 0) monthParts.push(`${formatDistance(distance)} km`);
+  if (floors > 0)
+    monthParts.push(`${formatFloors(floors)} ${zh ? '层' : 'floors'}`);
+  if (distance === 0 && floors === 0) monthParts.push('0.0 km');
 
   return (
     <section
@@ -129,10 +140,7 @@ export const CalendarWidget = memo(function CalendarWidget({
         </div>
       </div>
       <div className="mb-3 flex items-center gap-2 text-xs text-[var(--color-muted)]">
-        <span className="mr-auto">
-          {monthCount} {zh ? '次活动' : 'activities'} ·{' '}
-          {formatDistance(distance)} km
-        </span>
+        <span className="mr-auto">{monthParts.join(' · ')}</span>
         <button
           type="button"
           className="rounded px-2 hover:bg-[var(--color-bg)]"
@@ -163,17 +171,27 @@ export const CalendarWidget = memo(function CalendarWidget({
           const list = byDay.get(number);
           const count = list?.length ?? 0;
           let km = 0;
+          let dayFloors = 0;
           if (list) {
-            for (let k = 0; k < list.length; k++) km += list[k].distance;
+            for (let k = 0; k < list.length; k++) {
+              km += list[k].distance;
+              dayFloors += getActivityFloors(list[k]);
+            }
             km /= 1000;
           }
+          const dayValue =
+            km > 0
+              ? `${km.toFixed(1)} km`
+              : dayFloors > 0
+                ? `${formatFloors(dayFloors)} ${zh ? '层' : 'floors'}`
+                : '0.0 km';
           return (
             <button
               key={i}
               type="button"
               disabled={count === 0}
               aria-pressed={day === number}
-              aria-label={`${monthKey}-${number < 10 ? '0' : ''}${number} · ${count} ${zh ? '次活动' : 'activities'} · ${km.toFixed(1)} km`}
+              aria-label={`${monthKey}-${number < 10 ? '0' : ''}${number} · ${count} ${zh ? '次活动' : 'activities'} · ${dayValue}`}
               className={`calendar-day relative flex h-9 flex-col items-center justify-center rounded-md text-xs ${count > 0 ? 'bg-[var(--color-accent)]/15 text-[var(--color-accent)] hover:bg-[var(--color-accent)]/30' : 'text-[var(--color-muted)]'} ${day === number ? 'ring-2 ring-[var(--color-accent)]' : ''}`}
               onClick={() => {
                 setDay(number);
@@ -183,7 +201,11 @@ export const CalendarWidget = memo(function CalendarWidget({
               <span>{number}</span>
               {count > 0 && (
                 <span className="text-[9px] leading-tight">
-                  {km.toFixed(1)}k
+                  {km > 0
+                    ? `${km.toFixed(1)}k`
+                    : dayFloors > 0
+                      ? `${formatFloors(dayFloors)}${zh ? '层' : 'f'}`
+                      : '0.0k'}
                 </span>
               )}
             </button>
@@ -208,7 +230,9 @@ export const CalendarWidget = memo(function CalendarWidget({
                 {activity.start_date_local.slice(11, 16)} · {activity.name}
               </span>
               <span className="shrink-0 font-mono">
-                {(activity.distance / 1000).toFixed(1)} km
+                {getActivityFloors(activity) > 0 && activity.distance <= 0
+                  ? `${formatFloors(getActivityFloors(activity))} ${zh ? '层' : 'floors'}`
+                  : `${(activity.distance / 1000).toFixed(1)} km`}
               </span>
             </button>
           ))}

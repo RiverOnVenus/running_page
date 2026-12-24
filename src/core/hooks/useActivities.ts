@@ -95,6 +95,8 @@ export function decodeBinaryMetaBuffer(buffer: ArrayBuffer): Activity[] {
   const speedX1000 = new Uint16Array(buffer, off, c);
   off += c * 2;
   const streaks = new Uint16Array(buffer, off, c);
+  off += c * 2;
+  const floorsX10 = new Uint16Array(buffer, off, c);
 
   const out: Activity[] = new Array(c);
   for (let i = 0; i < c; i++) {
@@ -123,6 +125,7 @@ export function decodeBinaryMetaBuffer(buffer: ArrayBuffer): Activity[] {
       average_heartrate: hr > 0 ? hr / 10 : null,
       average_speed: speedX1000[i] / 1000,
       elevation_gain: elev !== 0 ? elev / 10 : null,
+      floors_climbed: floorsX10[i] > 0 ? floorsX10[i] / 10 : null,
       source: '',
       streak: streaks[i],
     };

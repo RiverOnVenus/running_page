@@ -64,6 +64,7 @@ class Activity(Base):
     average_heartrate = Column(Float)
     average_speed = Column(Float)
     elevation_gain = Column(Float)
+    floors_climbed = Column(Float)
     streak = None
 
     def to_dict(self):
@@ -77,6 +78,8 @@ class Activity(Base):
 
         if self.streak is not None:
             out["streak"] = self.streak
+        if self.floors_climbed is not None:
+            out["floors_climbed"] = self.floors_climbed
 
         return out
 
@@ -101,6 +104,10 @@ def update_or_create_activity(session, run_activity):
             and run_activity.elevation_gain is not None
         ):
             current_elevation_gain = float(run_activity.elevation_gain)
+
+        floors_climbed = getattr(run_activity, "floors_climbed", None)
+        if floors_climbed is not None:
+            floors_climbed = float(floors_climbed)
 
         if not activity:
             start_point = run_activity.start_latlng
@@ -142,6 +149,7 @@ def update_or_create_activity(session, run_activity):
                 average_heartrate=run_activity.average_heartrate,
                 average_speed=float(run_activity.average_speed),
                 elevation_gain=current_elevation_gain,
+                floors_climbed=floors_climbed,
                 summary_polyline=(
                     run_activity.map and run_activity.map.summary_polyline or ""
                 ),
@@ -158,6 +166,7 @@ def update_or_create_activity(session, run_activity):
             activity.average_heartrate = run_activity.average_heartrate
             activity.average_speed = float(run_activity.average_speed)
             activity.elevation_gain = current_elevation_gain
+            activity.floors_climbed = floors_climbed
             activity.summary_polyline = (
                 run_activity.map and run_activity.map.summary_polyline or ""
             )

@@ -11,6 +11,8 @@ import {
 } from '../hooks/useActivities';
 import {
   filterActivities,
+  formatFloors,
+  getActivityFloors,
   getActivityIndex,
   getActivityMovingSeconds,
   parseDateToSeconds,
@@ -183,36 +185,40 @@ export function TracksPage({
     return out;
   }, [base, polylinesReady]);
 
-  const { totalDist, totalTime, avgPace, avgHeartrate } = useMemo(() => {
-    let totalDist = 0;
-    let totalTime = 0;
-    let paceDist = 0;
-    let paceTime = 0;
-    let hrSum = 0;
-    let hrCount = 0;
-    for (let i = 0; i < base.length; i++) {
-      const activity = base[i];
-      const secs = getActivityMovingSeconds(activity);
-      totalDist += activity.distance;
-      totalTime += secs;
-      if (activity.average_heartrate && activity.average_heartrate > 0) {
-        hrSum += activity.average_heartrate;
-        hrCount++;
-      }
-      if (sportFilter === null ? activity.type === 'Run' : true) {
-        if (activity.distance > 0 && secs > 0) {
-          paceDist += activity.distance;
-          paceTime += secs;
+  const { totalDist, totalTime, avgPace, avgHeartrate, totalFloors } =
+    useMemo(() => {
+      let totalDist = 0;
+      let totalTime = 0;
+      let totalFloors = 0;
+      let paceDist = 0;
+      let paceTime = 0;
+      let hrSum = 0;
+      let hrCount = 0;
+      for (let i = 0; i < base.length; i++) {
+        const activity = base[i];
+        const secs = getActivityMovingSeconds(activity);
+        totalDist += activity.distance;
+        totalTime += secs;
+        totalFloors += getActivityFloors(activity);
+        if (activity.average_heartrate && activity.average_heartrate > 0) {
+          hrSum += activity.average_heartrate;
+          hrCount++;
+        }
+        if (sportFilter === null ? activity.type === 'Run' : true) {
+          if (activity.distance > 0 && secs > 0) {
+            paceDist += activity.distance;
+            paceTime += secs;
+          }
         }
       }
-    }
-    return {
-      totalDist,
-      totalTime,
-      avgPace: paceTime > 0 ? paceDist / paceTime : 0,
-      avgHeartrate: hrCount > 0 ? hrSum / hrCount : 0,
-    };
-  }, [base, sportFilter]);
+      return {
+        totalDist,
+        totalTime,
+        avgPace: paceTime > 0 ? paceDist / paceTime : 0,
+        avgHeartrate: hrCount > 0 ? hrSum / hrCount : 0,
+        totalFloors,
+      };
+    }, [base, sportFilter]);
 
   const clustering = !polylinesReady;
   const clusteredTracks = useMemo(() => {
@@ -370,17 +376,31 @@ export function TracksPage({
                   {base.length}
                 </p>
               </div>
-              <div>
-                <p className="text-[10px] tracking-wider text-[var(--color-muted)] uppercase">
-                  {locale === 'zh' ? '距离' : 'Distance'}
-                </p>
-                <p className="font-mono text-2xl font-bold">
-                  {formatDistance(totalDist)}{' '}
-                  <span className="text-sm font-normal text-[var(--color-muted)]">
-                    km
-                  </span>
-                </p>
-              </div>
+              {sportFilter === 'floor_climbing' ? (
+                <div>
+                  <p className="text-[10px] tracking-wider text-[var(--color-muted)] uppercase">
+                    {locale === 'zh' ? '层数' : 'Floors'}
+                  </p>
+                  <p className="font-mono text-2xl font-bold">
+                    {formatFloors(totalFloors)}{' '}
+                    <span className="text-sm font-normal text-[var(--color-muted)]">
+                      {locale === 'zh' ? '层' : 'floors'}
+                    </span>
+                  </p>
+                </div>
+              ) : (
+                <div>
+                  <p className="text-[10px] tracking-wider text-[var(--color-muted)] uppercase">
+                    {locale === 'zh' ? '距离' : 'Distance'}
+                  </p>
+                  <p className="font-mono text-2xl font-bold">
+                    {formatDistance(totalDist)}{' '}
+                    <span className="text-sm font-normal text-[var(--color-muted)]">
+                      km
+                    </span>
+                  </p>
+                </div>
+              )}
               <div>
                 <p className="text-[10px] tracking-wider text-[var(--color-muted)] uppercase">
                   {locale === 'zh' ? '时间' : 'Time'}

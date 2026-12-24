@@ -22,3 +22,12 @@ def load_synced_file_list():
                 print(f"json load {SYNCED_FILE} \nerror {e}")
 
     return []
+
+
+def remove_synced_data_file_list(file_list: list):
+    removed = set(file_list)
+    old_list = load_synced_file_list()
+    remaining = [name for name in old_list if name not in removed]
+    if len(remaining) != len(old_list):
+        with open(SYNCED_FILE, "w") as f:
+            json.dump(remaining, f)

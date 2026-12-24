@@ -68,6 +68,7 @@ class Activity:
     elevation_gain: float | None
     average_speed: float  # m/s
     streak: int
+    floors_climbed: float | None = None
 
     # ── computed properties ────────────────────────────────
 

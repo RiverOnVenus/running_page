@@ -2,7 +2,7 @@ import { memo, useMemo, useState } from 'react';
 import type { Activity } from '../types';
 import { useLocale } from '../hooks/useLocale';
 import { formatPace } from '../hooks/useActivities';
-import { getActivityIndex } from '../core/activityIndex';
+import { getActivityFloors, getActivityIndex } from '../core/activityIndex';
 import { SimpleBarChart } from './SimpleBarChart';
 import {
   groupSummary,
@@ -37,25 +37,27 @@ const SummaryCard = memo(function SummaryCard({
   period,
   label,
   zh,
+  floorsMode,
   onSelectActivity,
 }: {
   activities: Activity[];
   period: SummaryPeriod;
   label: string;
   zh: boolean;
+  floorsMode: boolean;
   onSelectActivity: (a: Activity) => void;
 }) {
   const stats = useMemo(() => summarize(activities), [activities]);
   const chart = useMemo(
-    () => summaryChart(activities, period, label),
-    [activities, period, label]
+    () => summaryChart(activities, period, label, floorsMode),
+    [activities, period, label, floorsMode]
   );
   const chartData = useMemo(
-    () => chart.map((d) => ({ label: d.label, value: d.km })),
+    () => chart.map((d) => ({ label: d.label, value: d.value })),
     [chart]
   );
-
-  const metrics = [
+  const floorUnit = zh ? '层' : 'floors';
+  const baseMetrics: [string, string][] = [
     [zh ? '活动次数' : 'Activities', String(stats.count)],
     [
       zh ? '运动时间' : 'Moving time',
@@ -83,6 +85,31 @@ const SummaryCard = memo(function SummaryCard({
     ],
     [zh ? '累计爬升' : 'Elevation gain', `${number(stats.elevation)} m`],
   ];
+  const floorMetrics: [string, string][] = [
+    [zh ? '活动次数' : 'Activities', String(stats.count)],
+    [
+      zh ? '运动时间' : 'Moving time',
+      `${Math.floor(stats.seconds / 3600)}h ${Math.floor((stats.seconds % 3600) / 60)}m`,
+    ],
+    [
+      zh ? '平均心率' : 'Average heart rate',
+      stats.heartRate ? `${Math.round(stats.heartRate)} bpm` : '—',
+    ],
+    [zh ? '总层数' : 'Total floors', `${number(stats.floors)} ${floorUnit}`],
+    [
+      zh ? '平均层数' : 'Avg floors',
+      `${number(stats.count > 0 ? stats.floors / stats.count : 0)} ${floorUnit}`,
+    ],
+    [zh ? '单次最多' : 'Max floors', `${number(stats.maxFloors)} ${floorUnit}`],
+    [zh ? '累计爬升' : 'Elevation gain', `${number(stats.elevation)} m`],
+  ];
+  const metrics = floorsMode ? floorMetrics : baseMetrics;
+  if (!floorsMode && stats.floors > 0) {
+    metrics.push([
+      zh ? '爬楼层数' : 'Floors climbed',
+      `${number(stats.floors)} ${floorUnit}`,
+    ]);
+  }
   const chartUnit =
     period === 'life'
       ? zh
@@ -114,10 +141,21 @@ const SummaryCard = memo(function SummaryCard({
             : label}
         </h2>
         <p className="text-2xl font-semibold text-[var(--color-accent)] tabular-nums">
-          {number(stats.distance / 1000)}{' '}
-          <span className="text-sm font-normal text-[var(--color-muted)]">
-            km
-          </span>
+          {floorsMode ? (
+            <>
+              {number(stats.floors)}{' '}
+              <span className="text-sm font-normal text-[var(--color-muted)]">
+                {floorUnit}
+              </span>
+            </>
+          ) : (
+            <>
+              {number(stats.distance / 1000)}{' '}
+              <span className="text-sm font-normal text-[var(--color-muted)]">
+                km
+              </span>
+            </>
+          )}
         </p>
       </div>
       <dl className="my-5 grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-4">
@@ -128,12 +166,19 @@ const SummaryCard = memo(function SummaryCard({
           </div>
         ))}
       </dl>
-      <div role="group" aria-label={`${label} · ${chartUnit} · km`}>
+      <div
+        role="group"
+        aria-label={`${label} · ${chartUnit} · ${floorsMode ? floorUnit : 'km'}`}
+      >
         <div className="h-40 w-full min-w-0">
-          <SimpleBarChart data={chartData} unit="km" height={160} />
+          <SimpleBarChart
+            data={chartData}
+            unit={floorsMode ? floorUnit : 'km'}
+            height={160}
+          />
         </div>
         <p className="mt-1 text-right text-xs text-[var(--color-muted)]">
-          {chartUnit} · km
+          {chartUnit} · {floorsMode ? floorUnit : 'km'}
         </p>
       </div>
       {period === 'day' && (
@@ -149,7 +194,9 @@ const SummaryCard = memo(function SummaryCard({
                 {a.start_date_local.slice(11, 16)} · {a.name}
               </span>
               <span className="shrink-0 text-[var(--color-accent)]">
-                {number(a.distance / 1000)} km ↗
+                {getActivityFloors(a) > 0 && a.distance <= 0
+                  ? `${number(getActivityFloors(a))} ${floorUnit} ↗`
+                  : `${number(a.distance / 1000)} km ↗`}
               </span>
             </button>
           ))}
@@ -289,6 +336,7 @@ export function SummaryPage({
               activities={items}
               period={period}
               zh={zh}
+              floorsMode={sport === 'floor_climbing'}
               onSelectActivity={onSelectActivity}
             />
           ))}
