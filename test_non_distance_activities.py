@@ -119,15 +119,10 @@ def test_garmin_refresh_floors_backfills_existing_gpx(generator, tmp_path):
     )
 
 
-def test_streak_excludes_non_distance_activities(generator, tmp_path):
+def _streak_activities(generator, tmp_path, rows):
     app = generator.Generator(tmp_path / "activities.db")
     try:
-        rows = [
-            (1, "Run", "2026-03-23 10:00:00"),
-            (2, "floor_climbing", "2026-03-24 10:00:00"),
-            (3, "Run", "2026-03-25 10:00:00"),
-        ]
-        for run_id, activity_type, date in rows:
+        for run_id, activity_type, date, floors in rows:
             is_run = activity_type == "Run"
             seconds = 1500 if is_run else 45
             app.session.add(
@@ -146,6 +141,7 @@ def test_streak_excludes_non_distance_activities(generator, tmp_path):
                     average_heartrate=120,
                     average_speed=3.0 if is_run else 0.0,
                     elevation_gain=0.0,
+                    floors_climbed=floors,
                 )
             )
         app.session.commit()
@@ -153,8 +149,38 @@ def test_streak_excludes_non_distance_activities(generator, tmp_path):
     finally:
         app.session.close()
         app.session.bind.dispose()
+    return {activity["run_id"]: activity for activity in activities}
 
-    by_id = {activity["run_id"]: activity for activity in activities}
+
+def test_streak_includes_floor_climbing_with_floors(generator, tmp_path):
+    by_id = _streak_activities(
+        generator,
+        tmp_path,
+        [
+            (1, "Run", "2026-03-23 10:00:00", None),
+            (2, "floor_climbing", "2026-03-24 10:00:00", 13.0),
+            (3, "floor_climbing", "2026-03-24 18:00:00", 12.0),
+            (4, "Run", "2026-03-25 10:00:00", None),
+        ],
+    )
+
+    assert by_id[1]["streak"] == 1
+    assert by_id[2]["streak"] == 2
+    assert by_id[3]["streak"] == 2
+    assert by_id[4]["streak"] == 3
+
+
+def test_streak_excludes_floor_climbing_without_floors(generator, tmp_path):
+    by_id = _streak_activities(
+        generator,
+        tmp_path,
+        [
+            (1, "Run", "2026-03-23 10:00:00", None),
+            (2, "floor_climbing", "2026-03-24 10:00:00", None),
+            (3, "Run", "2026-03-25 10:00:00", None),
+        ],
+    )
+
     assert by_id[1]["streak"] == 1
     assert by_id[2]["streak"] == 0
     assert by_id[3]["streak"] == 1

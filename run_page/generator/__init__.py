@@ -148,8 +148,14 @@ class Generator:
         streak = 0
         last_date = None
         for activity in activities:
-            # Consecutive-day streak only advances on distance activities.
-            if activity.type in NON_DISTANCE_ACTIVITY_TYPES:
+            has_floors = (
+                activity.floors_climbed is not None and activity.floors_climbed > 0
+            )
+            qualifies_for_streak = (
+                activity.type not in NON_DISTANCE_ACTIVITY_TYPES
+                or (activity.type == "floor_climbing" and has_floors)
+            )
+            if not qualifies_for_streak:
                 activity.streak = 0  # type: ignore
             else:
                 date = datetime.datetime.strptime(

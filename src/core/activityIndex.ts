@@ -335,6 +335,13 @@ export function getActivityFloors(activity: Activity): number {
     : 0;
 }
 
+export function isStreakActivity(activity: Activity): boolean {
+  return (
+    isDistanceActivity(activity) ||
+    (activity.type === 'floor_climbing' && getActivityFloors(activity) > 0)
+  );
+}
+
 export function formatFloors(floors: number): string {
   return Number.isInteger(floors) ? String(floors) : floors.toFixed(1);
 }
@@ -485,7 +492,7 @@ export function getActivityIndex(activities: Activity[]): ActivityIndex {
       latest = a;
     }
 
-    if (isDistanceActivity(a)) {
+    if (isStreakActivity(a)) {
       uniqueDayNums.add(ed);
       weekKeySet.add(simpleWeekKeyFromYMD(y, m0, d));
     }

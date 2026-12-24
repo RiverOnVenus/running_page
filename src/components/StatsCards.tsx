@@ -7,7 +7,7 @@ import {
   formatFloors,
   getActivityFloors,
   getActivityIndex,
-  isDistanceActivity,
+  isStreakActivity,
   simpleWeekKeyFromYMD,
 } from '../core/activityIndex';
 import { useLocale } from '../hooks/useLocale';
@@ -35,6 +35,9 @@ function dayColor(acts: Activity[], dark: boolean): string {
       maxDist = acts[i].distance;
       domType = acts[i].type;
     }
+  }
+  if (domType === 'floor_climbing') {
+    return dark ? '#a855f7' : '#8b5cf6';
   }
   if (!dark) return domType === 'Run' ? '#2f739b' : '#5c7c8d';
   if (domType === 'Run') return '#f97316';
@@ -102,7 +105,7 @@ export const StatsCards = memo(function StatsCards({
       }
       const ed = actIdx.epochDays[i];
       const rel = ed - weekStartEpochDay;
-      if (rel >= 0 && rel < 7 && isDistanceActivity(a)) {
+      if (rel >= 0 && rel < 7 && isStreakActivity(a)) {
         visualWeekBuckets[rel].push(a);
       }
     }
