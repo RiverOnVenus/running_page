@@ -20,7 +20,11 @@ from rich import print
 from tcxreader.tcxreader import TCXReader
 
 from .exceptions import TrackLoadError
-from .utils import get_normalized_sport_type, parse_datetime_to_local
+from .utils import (
+    NON_DISTANCE_ACTIVITY_TYPES,
+    get_normalized_sport_type,
+    parse_datetime_to_local,
+)
 
 start_point = namedtuple("start_point", "lat lon")
 run_map = namedtuple("polyline", "summary_polyline")
@@ -246,6 +250,11 @@ class Track:
         for t in gpx.tracks:
             for s in t.segments:
                 moving_time += self._calc_moving_time(s.points, 10)
+        for t in gpx.tracks:
+            if self.track_name is None:
+                self.track_name = t.name
+            if hasattr(t, "type") and t.type:
+                self.type = "Run" if t.type == "running" else t.type
         gpx.simplify()
         if self.length == 0:
             self._load_gpx_extensions_data(gpx)
@@ -253,10 +262,6 @@ class Track:
         polyline_container = []
         heart_rate_list = []
         for t in gpx.tracks:
-            if self.track_name is None:
-                self.track_name = t.name
-            if hasattr(t, "type") and t.type:
-                self.type = "Run" if t.type == "running" else t.type
             for s in t.segments:
                 try:
                     extensions = [
@@ -483,5 +488,11 @@ class Track:
             "start_latlng": self.start_latlng,
         }
         d.update(self.moving_dict)
+        if (
+            self.type in NON_DISTANCE_ACTIVITY_TYPES
+            and not d.get("moving_time")
+            and d.get("elapsed_time")
+        ):
+            d["moving_time"] = d["elapsed_time"]
         # return a nametuple that can use . to get attr
         return namedtuple("x", d.keys())(*d.values())

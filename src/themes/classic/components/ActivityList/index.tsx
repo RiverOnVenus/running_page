@@ -101,6 +101,7 @@ const SPORT_TYPE_LABELS: Record<string, string> = {
   walking: 'Walking',
   cycling: 'Cycling',
   Workout: 'Workout',
+  floor_climbing: 'Stair Climb',
 };
 
 const yearSummarySvgs = Object.fromEntries(

@@ -18,6 +18,7 @@ from synced_data_file_logger import load_synced_file_list
 
 from .exceptions import ParameterError, TrackLoadError
 from .track import Track
+from .utils import NON_DISTANCE_ACTIVITY_TYPES
 from .year_range import YearRange
 
 log = logging.getLogger(__name__)
@@ -92,7 +93,11 @@ class TrackLoader:
 
         tracks = self._filter_tracks(tracks)
         # filter out tracks with length < min_length
-        return [t for t in tracks if t.length >= self.min_length]
+        return [
+            t
+            for t in tracks
+            if t.length >= self.min_length or t.type in NON_DISTANCE_ACTIVITY_TYPES
+        ]
 
     def load_tracks_from_db(self, sql_file, is_grid=False):
         session = init_db(sql_file)
@@ -112,13 +117,17 @@ class TrackLoader:
         print(f"All tracks: {len(tracks)}")
         tracks = self._filter_tracks(tracks)
         print(f"After filter tracks: {len(tracks)}")
-        return [t for t in tracks if t.length >= self.min_length]
+        return [
+            t
+            for t in tracks
+            if t.length >= self.min_length and t.type not in NON_DISTANCE_ACTIVITY_TYPES
+        ]
 
     def _filter_tracks(self, tracks):
         filtered_tracks = []
         for t in tracks:
             file_name = t.file_names[0]
-            if int(t.length) == 0:
+            if int(t.length) == 0 and t.type not in NON_DISTANCE_ACTIVITY_TYPES:
                 log.info(f"{file_name}: skipping empty track")
             elif not t.start_time_local:
                 log.info(f"{file_name}: skipping track without start time")

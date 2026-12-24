@@ -159,6 +159,10 @@ def parse_datetime_to_local(start_time, end_time, point):
     return start_time + tc_offset, end_time + tc_offset
 
 
+# Garmin exports these activities without distance or GPS track points.
+NON_DISTANCE_ACTIVITY_TYPES = ["floor_climbing"]
+
+
 def get_normalized_sport_type(sport_type):
     if sport_type == "Run":
         return "running"

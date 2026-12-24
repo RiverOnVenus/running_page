@@ -27,6 +27,7 @@ const TYPE_ICONS: Record<string, string> = {
   Workout: '🏋️',
   Ride: '🚴',
   Hike: '🥾',
+  floor_climbing: '🧗',
 };
 
 const TYPE_LABELS: Record<string, { zh: string; en: string }> = {
@@ -35,6 +36,7 @@ const TYPE_LABELS: Record<string, { zh: string; en: string }> = {
   Workout: { zh: '训练', en: 'Workout' },
   Ride: { zh: '骑行', en: 'Ride' },
   Hike: { zh: '徒步', en: 'Hike' },
+  floor_climbing: { zh: '爬楼', en: 'Stair Climb' },
 };
 
 const MIN_DISTANCE_METERS: Record<DistanceFilter, number> = {

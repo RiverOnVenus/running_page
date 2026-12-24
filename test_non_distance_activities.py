@@ -1,0 +1,69 @@
+import importlib
+from datetime import timedelta
+from pathlib import Path
+
+import pytest
+
+FLOOR_CLIMBING_GPX = """<gpx xmlns="http://www.topografix.com/GPX/1/1" version="1.1">
+  <extensions>
+    <distance>0.0</distance>
+    <average_hr>129.0</average_hr>
+    <average_speed>0.0</average_speed>
+    <start_time>2026-03-24T02:01:50+00:00</start_time>
+    <end_time>2026-03-24T02:02:35.410000+00:00</end_time>
+    <moving_time>0.0</moving_time>
+    <elapsed_time>45.41</elapsed_time>
+  </extensions>
+  <metadata>
+    <time>2026-03-24T02:01:50.000Z</time>
+  </metadata>
+  <trk>
+    <name>爬楼</name>
+    <type>floor_climbing</type>
+    <trkseg/>
+  </trk>
+</gpx>
+"""
+
+HIIT_GPX = FLOOR_CLIMBING_GPX.replace(
+    "<type>floor_climbing</type>", "<type>hiit</type>"
+)
+
+
+@pytest.fixture
+def generator(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).parent / "run_page"))
+    monkeypatch.delenv("GENERATE_INDOOR_ROUTES", raising=False)
+    return importlib.import_module("generator")
+
+
+def test_sync_floor_climbing_gpx_without_distance(generator, monkeypatch, tmp_path):
+    gpx_dir = tmp_path / "GPX_OUT"
+    gpx_dir.mkdir()
+    (gpx_dir / "22278243578.gpx").write_text(FLOOR_CLIMBING_GPX, encoding="utf-8")
+    (gpx_dir / "22100622272.gpx").write_text(HIIT_GPX, encoding="utf-8")
+    monkeypatch.setattr(generator, "save_synced_data_file_list", lambda files: None)
+    track_loader = importlib.import_module("gpxtrackposter.track_loader")
+    monkeypatch.setattr(track_loader, "load_synced_file_list", list)
+
+    app = generator.Generator(tmp_path / "activities.db")
+    try:
+        app.sync_from_data_dir(str(gpx_dir), file_suffix="gpx")
+        activities = app.load()
+    finally:
+        app.session.close()
+        app.session.bind.dispose()
+
+    assert len(activities) == 1
+    activity = activities[0]
+    assert activity["type"] == "floor_climbing"
+    assert activity["name"] == "爬楼"
+    assert activity["distance"] == 0
+    assert activity["average_heartrate"] == 129
+    assert activity["summary_polyline"] is None
+    assert timedelta(seconds=45) < _parse_moving_time(activity["moving_time"])
+
+
+def _parse_moving_time(value):
+    hours, minutes, seconds = value.split(":")
+    return timedelta(hours=int(hours), minutes=int(minutes), seconds=float(seconds))
